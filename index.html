@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#243bea">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="icon-192.png">
+<title>Setbook • Strength log</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body><section id="gate">
+<div class="entry box">
+<div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
+
+<h1 id="welcome">Welcome back</h1>
+<p id="intro"></p>
+<form id="account">
+<label>Username<input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="40" placeholder="Your local username"></label>
+<label>Password<input type="password" id="password" autocomplete="current-password" required minlength="12" maxlength="250" placeholder="At least 12 characters"></label>
+<label id="repeatLabel" hidden>Confirm password<input id="passwordAgain" type="password" autocomplete="new-password" maxlength="250"></label>
+<label id="legacy" hidden><input type="checkbox" id="moveOld"> Move my existing local workouts and draft into this account and remove the old unprotected copy.</label>
+<label id="restoreLabel" hidden>Encrypted Setbook backup<input type="file" id="restoreFile" accept=".setbook"></label>
+<p id="authError" role="alert"></p>
+<button class="primary wide" id="submitAuth">Sign in</button>
+</form>
+<button class="wide link" id="switchMode">Create account</button>
+<button class="wide link" id="restoreMode">Restore encrypted backup</button>
+<small>Accounts stay on this device. To switch devices, restore an encrypted backup. Use a unique passphrase. There’s no password reset.</small>
+</div></section>
+<div id="workspace" hidden>
+<header><div class="wrap bar"><div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
+<nav aria-label="Pages"><button data-tab="log">Workout</button><button data-tab="trends">Progress</button><button data-tab="past">History</button></nav>
+<div class="line user"><button class="profile" id="profile">Set up profile</button><button id="logout">Sign out</button></div></div></header>
+<main class="wrap">
+<div id="warning" role="alert" hidden></div>
+<section id="log">
+<div class="bar title"><h1 id="heading">New workout</h1>
+<div class="line"><input type="date" aria-label="Workout date" id="date"><select id="unit" aria-label="Weight unit"><option>lb</option><option>kg</option></select></div></div>
+<div class="layout">
+<div><div id="cards"></div>
+<button id="addLift" class="wide dash">＋ Add exercise</button>
+<div class="line actions"><button id="clear">Reset draft</button><button id="save" class="primary">Save workout</button></div></div>
+<aside><div id="stats"></div>
+<div class="box intro" id="pitch"><h3>Find your level</h3><p>Add age, bodyweight and a comparison group to compare your bench press, squat and deadlift with competitive lifters.</p><button id="setup">Set up profile →</button></div>
+<details class="box"><summary>How estimates work</summary>
+<p>Log challenging sets. Tap the set number to mark a warm-up (W). Warm-ups and sets over 12 reps add volume only. A single uses the weight lifted. For 2–12 reps we average the Epley and Brzycki estimates.</p>
+<p>Each lift blends up to 90 days of working sets through the selected date. Stronger sets and lower reps count more within each day. A day’s influence halves every 21 days. Your estimate cannot fall below your heaviest eligible lift on the selected date.</p>
+<p>Ratings compare your estimate with raw competition results from <a href="https://openpowerlifting.gitlab.io/opl-csv/" target="_blank" rel="noopener">OpenPowerlifting</a>. For bench, squat and deadlift, Bronze through Diamond mark the 10th, 25th, 50th, 75th and 90th percentiles in your group. Base is below the first threshold. The overall tier averages the available tier scores. These competitors are a different group from general gym users.</p>
+<p>These are estimates, not tested maximums or official percentiles. Volume uses entered load × reps, per hand for dumbbells.</p></details></aside>
+</div>
+</section>
+<section id="trends" hidden><div class="bar title"><h1>Progress</h1><select id="range" aria-label="Progress exercise"></select></div><div id="results"></div></section>
+<section id="past" hidden><div class="bar title"><h1>History</h1><button id="transfer">Import / export</button></div><div id="entries"></div></section>
+<footer class="bar"><span><span id="saveStatus">Saved locally</span></span><button id="help">Install &amp; backup</button></footer>
+</main>
+<dialog id="modal"><div class="bar"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div><p id="error" role="alert"></p></dialog>
+<div id="toast" role="status" hidden></div>
+</div><script src="vendor.js"></script><script src="standards.js"></script><script src="model.js"></script><script src="vault.js"></script><script src="app.js"></script>
+</body></html>
