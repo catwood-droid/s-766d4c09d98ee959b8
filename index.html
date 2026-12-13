@@ -21,8 +21,8 @@
 <p id="intro"></p>
 <form id="account">
 <label>Username<input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="40" placeholder="Your local username"></label>
-<label>Password<input type="password" id="password" autocomplete="current-password" required minlength="12" maxlength="250" placeholder="At least 12 characters"></label>
-<label id="repeatLabel" hidden>Confirm password<input id="passwordAgain" type="password" autocomplete="new-password" maxlength="250"></label>
+<div class="pwField"><label for="password">Password</label><input autocapitalize="none" spellcheck="false" autocorrect="off" type="password" id="password" autocomplete="current-password" required minlength="12" maxlength="250" placeholder="At least 12 characters"><button class="reveal" type="button" aria-controls="password" aria-label="Show password">Show</button></div>
+<div class="pwField" id="repeatLabel" hidden><label for="passwordAgain">Confirm password</label><input autocapitalize="none" spellcheck="false" autocorrect="off" id="passwordAgain" type="password" autocomplete="new-password" maxlength="250"><button class="reveal" type="button" aria-controls="passwordAgain" aria-label="Show confirm password">Show</button></div>
 <label id="legacy" hidden><input type="checkbox" id="moveOld"> Move my existing local workouts and draft into this account and remove the old unprotected copy.</label>
 <label id="restoreLabel" hidden>Encrypted Setbook backup<input type="file" id="restoreFile" accept=".setbook"></label>
 <label class="rememberChoice"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="rememberNote">Remember me on this device</label>

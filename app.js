@@ -97,8 +97,21 @@ const Remember=(()=>{
  return {marker,clear,save,read,restore};
 })();
 
+function setVisibility(button,visible){
+  const field=$(button.getAttribute('aria-controls'));
+  field.type=visible?'text':'password';
+  button.textContent=visible?'Hide':'Show';
+  button.setAttribute('aria-label',button.textContent+(field.id==='password'?' password':' confirm password'));
+}
+const revealButtons=document.querySelectorAll('.reveal');
+for(const button of revealButtons)button.onclick=()=>setVisibility(button,$(button.getAttribute('aria-controls')).type==='password');
+function concealPasswords(){for(const button of revealButtons)setVisibility(button,false)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)concealPasswords()});
+window.addEventListener('pagehide',concealPasswords);
+$('account').addEventListener('reset',concealPasswords);
 function chooseMode(next){
   if(busy)return;
+  concealPasswords();
   mode=next;$('remember').checked=false;
   const create=mode==='new',restore=mode==='restore';
   $('welcome').textContent=create?'Create your account':restore?'Restore your workouts':'Welcome back';
@@ -116,6 +129,7 @@ $('switchMode').onclick=()=>chooseMode(mode==='login'?'new':'login');
 $('restoreMode').onclick=()=>chooseMode('restore');
 $('account').onsubmit=async ev=>{
   ev.preventDefault();
+  concealPasswords();
   if(busy)return;
   const name=$('username').value.trim(),pass=$('password').value;
   const fail=s=>{$('authError').textContent=s};
