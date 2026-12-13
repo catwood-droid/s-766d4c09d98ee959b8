@@ -1,5 +1,5 @@
 'use strict';
-// Local accounts only. Keys live in memory until reload or sign-out.
+// Local accounts only. Optional device access wraps the account key separately in app.js.
 function passwordKey(pass,bytes){
   return scrypt.syncScrypt(new TextEncoder().encode(pass),bytes,32768,8,3,32);
 }

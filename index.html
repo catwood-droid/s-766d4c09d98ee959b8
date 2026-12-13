@@ -25,6 +25,8 @@
 <label id="repeatLabel" hidden>Confirm password<input id="passwordAgain" type="password" autocomplete="new-password" maxlength="250"></label>
 <label id="legacy" hidden><input type="checkbox" id="moveOld"> Move my existing local workouts and draft into this account and remove the old unprotected copy.</label>
 <label id="restoreLabel" hidden>Encrypted Setbook backup<input type="file" id="restoreFile" accept=".setbook"></label>
+<label class="rememberChoice"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="rememberNote">Remember me on this device</label>
+<small id="rememberNote">Anyone using this browser can open your workouts until you sign out.</small>
 <p id="authError" role="alert"></p>
 <button class="primary wide" id="submitAuth">Sign in</button>
 </form>

@@ -90,3 +90,7 @@ footer,footer button{font-size:12px}.lift{font-size:19px}.hero strong{font-size:
 #authError:empty{display:none}
 #logout{font-size:13px;padding-inline:9px}
 @media(max-width:520px){.user{gap:5px}.user .profile{padding:6px;font-size:12px}header .logo{font-size:19px;gap:4px}header .logo svg{width:29px}.user{margin-left:auto}}
+
+.entry .rememberChoice{display:flex;gap:10px;align-items:center;color:var(--ink);margin:18px 0 4px;cursor:pointer;min-height:30px}
+.entry #remember{margin:0;flex:none;accent-color:var(--blue)}
+.entry #rememberNote{margin:0 0 14px;padding:0 0 0 28px;border:0}

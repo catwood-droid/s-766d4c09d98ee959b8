@@ -48,9 +48,58 @@ function persist(){
   }
 }
 function hasLegacy(){return !!(localStorage.getItem(storageKey)||localStorage.getItem('setbook1'))}
+
+// Only a wrapped account key is kept in localStorage. The non-exportable
+// wrapping key lives in IndexedDB, separate from exports and backups.
+const Remember=(()=>{
+ const marker='setbook:remember:1:'+location.pathname.replace(/index\.html$/,'');
+ function keystore(action,key){
+   return new Promise((resolve,reject)=>{
+     const request=indexedDB.open(marker,1);
+     request.onupgradeneeded=()=>request.result.createObjectStore('device');
+     request.onerror=()=>reject(request.error);
+     request.onsuccess=()=>{
+       const db=request.result;
+       try{
+         const tx=db.transaction('device',action==='read'?'readonly':'readwrite');
+         const table=tx.objectStore('device');
+         const op=action==='read'?table.get('active'):action==='save'?table.put(key,'active'):table.delete('active');
+         tx.oncomplete=()=>resolve(op.result);
+         tx.onabort=()=>reject(tx.error);
+       }catch(err){reject(err)}
+       finally{db.close()}
+     }
+   })
+ }
+ const read=()=>localStorage.getItem(marker);
+ function clear(){
+   localStorage.removeItem(marker);
+   keystore('clear').catch(()=>{});
+ }
+ async function save(name,secret,salt){
+   const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+   const iv=crypto.getRandomValues(new Uint8Array(12));
+   const additionalData=new TextEncoder().encode(JSON.stringify([marker,name,salt]));
+   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},key,secret);
+   await keystore('save',key);
+   const raw=JSON.stringify({name,salt,iv:[...iv],box:[...new Uint8Array(cipher)]});
+   localStorage.setItem(marker,raw);
+   return raw
+ }
+ async function restore(raw){
+   const {name,salt,iv,box}=JSON.parse(raw);
+   const key=await keystore('read');
+   if(!key)throw Error('No device key');
+   const additionalData=new TextEncoder().encode(JSON.stringify([marker,name,salt]));
+   const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv),additionalData},key,new Uint8Array(box));
+   return {name,salt,secret:new Uint8Array(bytes)}
+ }
+ return {marker,clear,save,read,restore};
+})();
+
 function chooseMode(next){
   if(busy)return;
-  mode=next;
+  mode=next;$('remember').checked=false;
   const create=mode==='new',restore=mode==='restore';
   $('welcome').textContent=create?'Create your account':restore?'Restore your workouts':'Welcome back';
   $('intro').textContent=create?'Keep your profile, workout history and unfinished sets together.':restore?'Choose a backup and enter its original password. Pick an unused local username.':'Sign in to pick up your last workout.';
@@ -73,6 +122,7 @@ $('account').onsubmit=async ev=>{
   if(name.length<2)return fail('Use at least two characters for the username.');
   if(mode==='new'&&pass!==$('passwordAgain').value)return fail('The passwords do not match.');
   const id=Vault.id(name);
+  const remember=$('remember').checked;
   const oldLabel=$('submitAuth').textContent;
   busy=true;$('submitAuth').disabled=true;$('submitAuth').textContent='Opening…';fail('');
   let secret;
@@ -101,12 +151,13 @@ $('account').onsubmit=async ev=>{
         else localStorage.removeItem('setbook1');
       }
     }
-    session={id,name,key:secret,salt,raw:saved,json};state=value;
-    // Roll an untouched, empty form to today without moving an unfinished lift.
-    if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
-      JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
-    $('account').reset();$('gate').hidden=true;$('workspace').hidden=false;show('log');
-    window.scrollTo(0,0)
+    let remembered=null,deviceError=false;
+    if(remember){
+      try{remembered=await Remember.save(name,secret,salt)}
+      catch{Remember.clear();deviceError=true}
+    }else if(Remember.read())Remember.clear();
+    openSession({id,name,key:secret,salt,raw:saved,json,remembered},value);
+    if(deviceError)toast('Signed in. This browser could not remember you.');
   }catch{
     fail('Could not open the account. Check browser storage and your backup file.');
   }finally{
@@ -114,16 +165,67 @@ $('account').onsubmit=async ev=>{
     busy=false;$('submitAuth').disabled=false;$('submitAuth').textContent=oldLabel
   }
 };
+function openSession(active,value){
+  session=active;state=value;
+  if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
+    JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
+  $('account').reset();$('remember').checked=false;
+  $('gate').hidden=true;$('workspace').hidden=false;show('log');
+  window.scrollTo(0,0);
+}
+function lockPage(){
+  if(!session)return;
+  session.key.fill(0);session=null;state=null;
+  $('workspace').hidden=true;location.reload()
+}
 $('logout').onclick=()=>{
-  const lock=()=>{session.key.fill(0);session=null;state=null;$('workspace').hidden=true;location.reload()};
+  const lock=()=>{
+    try{if(session.remembered&&Remember.read()===session.remembered)Remember.clear()}
+    catch{warn('Could not remove saved access. Check site storage before leaving.');return}
+    lockPage()
+  };
   if(persist())lock();else ask('Sign out without saving?','Back up first to avoid losing unsaved changes.','Discard changes',lock)
 };
-function startLogin(){
+function checkDeviceSession(){
+  if(session?.remembered){
+    try{if(Remember.read()!==session.remembered)lockPage()}
+    catch{lockPage()}
+  }
+}
+window.addEventListener('storage',ev=>{if(ev.key===Remember.marker||ev.key===null)checkDeviceSession()});
+window.addEventListener('pageshow',checkDeviceSession);
+async function startLogin(){
   try{
+    const raw=Remember.read();
+    if(raw){
+      $('gate').hidden=true;busy=true;
+      let secret;
+      try{
+        const device=await Remember.restore(raw);
+        secret=device.secret;
+        const {name,salt}=device,id=Vault.id(name);
+        const saved=localStorage.getItem(id),payload=JSON.parse(saved);
+        if(!payload||payload.salt!==salt||Remember.read()!==raw)throw Error('Expired');
+        const json=Vault.open(payload,secret),value=JSON.parse(json);
+        if(!accountValid(value))throw Error('Invalid data');
+        openSession({id,name,key:secret,salt,raw:saved,json,remembered:raw},value);
+        return;
+      }catch{
+        if(Remember.read()===raw)Remember.clear();
+      }finally{
+        busy=false;
+        if(!session){secret?.fill(0);$('gate').hidden=false}
+      }
+    }
     let exists=false;
     for(let i=0;i<localStorage.length;i++)if(localStorage.key(i).startsWith(Vault.prefix))exists=true;
-    chooseMode(exists?'login':'new')
-  }catch{$('authError').textContent='Allow local browser storage to use accounts.'}
+    chooseMode(exists?'login':'new');
+    if(raw)$('authError').textContent='Saved access is unavailable. Sign in with your password.';
+    if(!window.isSecureContext||!window.crypto?.subtle||!('indexedDB' in window)){
+      $('remember').disabled=true;
+      $('rememberNote').textContent='Remember me needs HTTPS and device storage. Use the live Setbook link.';
+    }
+  }catch{$('gate').hidden=false;$('authError').textContent='Allow local browser storage to use accounts.'}
 }
 let timer;
 function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3500)}
