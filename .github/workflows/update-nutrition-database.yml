@@ -1,0 +1,45 @@
+name: Refresh USDA nutrition
+on:
+  workflow_dispatch:
+    inputs:
+      fdc_ids:
+        description: Optional comma-separated SR Legacy IDs to refresh via API (up to 20)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency: nutrition-database
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'catwood-droid/s-766d4c09d98ee959b8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Retrieve pinned USDA public release
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 120 --retry 2 https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip -o "$RUNNER_TEMP/sr.zip"
+          echo "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0  $RUNNER_TEMP/sr.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/sr.zip" -d "$RUNNER_TEMP/input"
+      - name: Process into staging
+        env:
+          USDA_API_KEY: ${{ secrets.USDA_API_KEY }}
+          USDA_REFRESH_IDS: ${{ inputs.fdc_ids }}
+        run: node build-foods.cjs "$RUNNER_TEMP/input/FoodData_Central_sr_legacy_food_csv_2018-04" "$RUNNER_TEMP/stage"
+      - name: Verify and propose changes for review
+        run: |
+          set -euo pipefail
+          node build-foods.cjs --check "$RUNNER_TEMP/stage"
+          cp "$RUNNER_TEMP"/stage/foods*.bin .
+          if git diff --quiet -- 'foods*.bin'; then echo "Already up to date"; exit 0; fi
+          git switch -c "usda-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          sed -i "s/^const cacheName=prefix+.*/const cacheName=prefix+'usda-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT';/" sw.js
+          node --check sw.js
+          git add -- 'foods*.bin' sw.js
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Refresh validated USDA food tables"
+          git push origin HEAD
+          echo "Review and merge $(git branch --show-current) into main to deploy through Pages." >> "$GITHUB_STEP_SUMMARY"
+

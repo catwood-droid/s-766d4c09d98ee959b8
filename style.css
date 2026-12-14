@@ -193,3 +193,65 @@ dialog{width:min(96%,550px)}dialog .gActions button{flex:auto}.editRow{padding:1
 .hero button:not(.primary){background:white;color:var(--blue)}
 .hero button:not(.primary):hover{background:var(--pale);color:var(--ink)}
 
+/* Nutrition and onboarding */
+.user [data-tab=settings]{padding:8px;display:grid;place-items:center}
+.user [data-tab=settings] svg{width:20px;height:20px}
+.user [data-tab=settings].active{background:var(--pale);color:var(--blue)}
+.nTabs,.nDate,.nWeek,.nBetween,.nTop,.nRow,.nLine,.nPick,.nGoal{display:flex;gap:9px;align-items:center}
+.nTabs{overflow:auto;margin-bottom:16px;scrollbar-width:thin;padding-bottom:6px}
+.nTabs button{flex:1 0 auto}
+.nDate{justify-content:center;margin:0 auto 18px;align-items:end}
+.nDate label{font-size:0;min-width:0}.nDate input{font-size:16px}
+.nBetween,.nLine,.nTop,.nRow{justify-content:space-between}
+.nPick{padding:3px 0}.nPick .nRow{flex:1}
+.nItem,.nPick,.nLine{border-bottom:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}
+.nItem:last-child,.nLine:last-child{border:0}
+.nLine>div,.nRow span,.nGoal label{min-width:0}
+.nRow{width:100%;border:0;text-align:left;color:var(--ink);background:var(--paper);padding:12px;white-space:normal;overflow-wrap:anywhere}
+.nRow b{flex:none;color:var(--blue);font-size:13px}
+.nRow small,.nLine small,.nWeek small,.nDash small{display:block;font-weight:500;margin:4px 0}
+.nDash{background:linear-gradient(135deg,#14217f,#3149ec);padding:24px;border-radius:22px;color:white;margin-bottom:16px}
+.nTop strong{display:block;font-size:clamp(28px,4vw,42px);letter-spacing:-1.2px}
+.nDash small,.nDash p{color:#dce2ff}
+.nDash .soft{background:white;color:var(--blue)}
+.nMeters{display:grid;gap:18px 22px;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:18px}
+.nMeters>div:first-child{grid-column:1/-1}
+.nMeters .nBetween{font-size:14px;flex-wrap:wrap;gap:3px}
+.nMeter{background:#ffffff38;border-radius:12px;margin:6px 0;height:7px;overflow:hidden}
+.nMeter i{display:block;height:100%;background:#89efda;border-radius:10px}
+.nMeters>div:first-child i{background:white}
+.nMeal summary{font-size:18px;letter-spacing:-.45px;color:var(--ink)}
+.nMeal details{margin:0}
+.nWeek{gap:5px;margin-bottom:14px}
+.nWeek button{flex:1;padding:7px 2px;font-size:13px}
+.nWeek button b{display:block;font-size:20px;margin-top:5px}.nWeek small{font-size:10px}
+.nWeek .primary small{color:white}
+.nGoal label{flex:1}.nGoal label:last-child{flex:0 0 auto}
+.nGoal{align-items:end}.nGoal .check{min-height:44px}
+#foodVideo{background:#10193c;width:100%;max-height:275px;object-fit:contain;border-radius:16px}
+#nMatches,#yieldPreview,#nPoint,#nAnalysis,.tour{margin-top:14px}
+#nMatches small{font-size:12px}
+.tour progress{accent-color:var(--blue);width:100%;height:10px}
+.tour .demo{padding:18px;border:1px solid #d7dff9;border-radius:14px;margin:14px 0;background:var(--paper)}
+.tour .demo>small{display:block;color:var(--blue);margin-bottom:10px}
+.tour .demo button{background:white;color:var(--blue);border-color:#d6defb}
+.tour .demo button:focus{outline:3px solid #8facff}
+.tour .choices{display:flex;flex-wrap:wrap;gap:5px}
+.tour .choices label{background:var(--paper);padding:6px;border-radius:8px;font-size:13px}
+.hint{background:transparent;color:var(--blue);font-size:18px;border:0}
+#nPage .box,#nPage .layout>*,#nPage .cols>*,#nPage details,.form2>*{min-width:0}
+#nPage .box summary{overflow-wrap:anywhere}
+@media(max-width:700px){.nTabs{gap:4px}.nTabs button{font-size:12px;padding:8px}.nDash{padding:18px}.nWeek button{font-size:11px}.nDate{gap:4px}.nDate button{padding:8px 12px}.nGoal{gap:5px}.nRow{font-size:14px}.nWeek small{font-size:9px}.nLine{flex-wrap:wrap}#nPage .box{padding:14px}.nMeters{gap:13px}.nPick .nRow{padding:8px}.nLine .gActions{flex-wrap:wrap}}
+@media(max-width:540px){.user #profile{display:none}.user [data-tab=settings]{width:40px}.nDate input{max-width:148px}}
+@media print{header,footer,#toolsNav,#panel>.title,#panel>.nTabs,#nPage>.box,#toast{display:none!important}.printable{display:block}.printable .box{break-inside:avoid}}
+
+.form2 textarea{display:block;width:100%;margin-top:6px}
+#modal .nRow, #modal .nLine{overflow-wrap:anywhere}
+#modal .nGoal label{min-width:0}
+#modal .nGoal label.check{font-size:13px}
+#modal .form2,#modal .form2 label,#modal .cols>*{min-width:0}
+#modal .nGoal .check input{flex:none}
+#modal h2{min-width:0}
+.hint{min-height:30px;padding:2px 5px}
+@media(max-width:550px){.nTabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.nTabs button{padding:5px 1px;white-space:normal;font-size:clamp(10px,3.2vw,13px)}}
+

@@ -28,7 +28,7 @@ function legacyState(){
 }
 function accountValid(x){
   const d=x?.draft;
-  return !!d&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
+  return !!d&&(!x.nutrition||Fuel.validate(x.nutrition))&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
     validProfile(x.profile)&&Array.isArray(x.history)&&x.history.every(validWorkout)&&
     (x.edit===null||Number.isInteger(x.edit)&&x.edit>=0&&x.edit<x.history.length)&&
     Array.isArray(d.exercises)&&d.exercises.length>0&&d.exercises.every(e=>
@@ -161,6 +161,7 @@ $('account').onsubmit=async ev=>{
       try{value=JSON.parse(Vault.open(payload,secret))}
       catch{return fail('Incorrect password or damaged backup. Try again.')}
     }
+    if(mode==='new'&&!move)value.onboarding={v:1,index:0};
     if(!accountValid(value))return fail('This account has an unsupported data format. Your original data is unchanged.');
     if(localStorage.getItem(id)!==raw)return fail('Account changed while signing in. Please try again.');
     const json=JSON.stringify(value),saved=raw||Vault.seal(json,secret,salt);
@@ -197,7 +198,7 @@ function openSession(active,value){
   if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
     JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
   $('account').reset();$('remember').checked=false;
-  $('gate').hidden=true;$('workspace').hidden=false;show('home');receivePlan()
+  $('gate').hidden=true;$('workspace').hidden=false;show('home');receivePlan();if(!$('modal').open)Tutorial.resume()
   window.scrollTo(0,0);
 }
 function lockPage(){
@@ -246,7 +247,7 @@ async function startLogin(){
     }
     let exists=false;
     for(let i=0;i<localStorage.length;i++)if(localStorage.key(i).startsWith(Vault.prefix))exists=true;
-    chooseMode(exists?'login':'new');if(exists)await Pins.start();
+    chooseMode(exists?'login':'new');if(!exists&&!hasLegacy())Tutorial.welcome();if(exists)await Pins.start();
     if(raw)$('authError').textContent='Saved access is unavailable. Sign in with your password.';
     if(!window.isSecureContext||!window.crypto?.subtle||!('indexedDB' in window)){
       $('remember').disabled=true;
@@ -260,8 +261,8 @@ function modal(title,html){
   if($('modal').open)closeDialog();
   $('dialogTitle').textContent=title;$('body').innerHTML=html;$('error').textContent='';$('modal').showModal();
 }
-const closeDialog=()=>{$('modal').close();$('body').replaceChildren()};
-$('modal').addEventListener('close',()=>{if(!$('modal').open)$('body').replaceChildren()});
+const closeDialog=()=>{Nutrition.stop();$('modal').close();$('body').replaceChildren()};
+$('modal').addEventListener('close',()=>{if(!$('modal').open){Nutrition.stop();$('body').replaceChildren()}});
 $('close').onclick=closeDialog;
 function ask(title,message,action,yes){
   modal(title,'<p>'+message+'</p><button class="primary wide" id="yes">'+action+'</button>');
@@ -291,7 +292,7 @@ function ratingHtml(name,max,u){
   if(standard(name)?.lift==null)return '<small>Personal tracking · No competition comparison for this lift</small>';
   if(!r)return '<button class="link" onclick="document.getElementById(\'profile\').click()">Add profile for a rating →</button>';
   if(r.outside)return '<small>Too few competition results in your group to rate this lift.</small>';
-  return `<div class="bar"><span class="badge">${r.label}</span><small>${fmt(max*toLb(u)/state.profile.lb)}× bodyweight</small></div>
+  return `<div class="bar"><span class="badge">${r.label}</span><button type="button" class="hint" data-do="learn:standards" aria-label="About standards">ⓘ</button><small>${fmt(max*toLb(u)/state.profile.lb)}× bodyweight</small></div>
   <div class="meter">${r.targets.map((_,j)=>'<i class="'+(j<r.rank?'on':'')+'"></i>').join('')}</div>
   <small>${r.rank===5?'Highest tier reached':levels[r.rank+1]+' at '+fmt(r.targets[r.rank])+' '+u} · <a href="https://openpowerlifting.gitlab.io/opl-csv/" target="_blank" rel="noopener">OpenPowerlifting</a><br>Competition tier · ${fmt(r.n)} results · ${esc(r.group)}</small>`;
 }
@@ -307,14 +308,14 @@ function refresh(){
     const est=validDate(d.date)?estimate(history.map(h=>({...h,exercises:h.exercises.filter(a=>(a.device||'')===(e.device||''))})),e.name,d.date,d.unit):{max:null,count:0,days:0};
     const r=rate(e.name,est.max,state.profile,d.unit);
     if(r&&!r.outside&&e.sets.some(s=>setMax(s)!=null))ranks.push(r.rank);
-    $('r'+i).innerHTML=`<div class="bar"><div><small>90-day estimated 1RM</small><strong>${fmt(est.max)} ${d.unit}</strong></div>
+    $('r'+i).innerHTML=`<div class="bar"><div><small>90-day estimated 1RM <button type="button" data-do="learn:max" class="hint" aria-label="About estimates">ⓘ</button></small><strong>${fmt(est.max)} ${d.unit}</strong></div>
       <small>${countLabel(est.count,'set')} · ${countLabel(est.days,'day')}</small></div><div style="margin-top:12px">${ratingHtml(e.name,est.max,d.unit)}</div>`;
   });
   $('stats').innerHTML=summary(d,ranks);
 }
 function summary(h,ranks){
   const t=totals(h.exercises);
-  return `<div class="hero"><div class="label" style="color:white">Workout volume · ${h.unit}</div><strong>${fmt(t.volume)} ${h.unit}</strong>
+  return `<div class="hero"><div class="label" style="color:white">Workout volume · ${h.unit} <button type="button" class="hint" data-do="learn:volume" aria-label="About volume">ⓘ</button></div><strong>${fmt(t.volume)} ${h.unit}</strong>
   <div class="grid"><div><small>Exercises</small><b>${h.exercises.length}</b></div><div><small>Sets</small><b>${t.sets}</b></div><div><small>Reps</small><b>${fmt(t.reps)}</b></div></div>
   ${ranks.length?'<p>Workout rating · '+average(ranks)+' ('+ranks.length+' rated)</p>':''}</div>`;
 }
