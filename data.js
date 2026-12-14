@@ -518,7 +518,7 @@ const specific={
   'Preacher Curl':['Limited','A trial found greater changes near the elbow with preacher curls. This measurement cannot establish selective short-head growth.','curl'],
   'Incline Dumbbell Curl':['Limited','The arm trails the trunk, lengthening both heads at the shoulder. Greater growth near the shoulder in one trial does not prove long-head isolation.','curl']
 };
-for(const row of movements.split('\n')){
+for(const row of (movements+'\n'+moreMovements).split('\n')){
  if(row.startsWith('@')){[pattern,...primary]=list(row.slice(1));continue}
  const [id,name,code,steps,aliases='',target]=row.split('|');
  const p=types[pattern],ids=target?list(target):[...primary];
@@ -589,9 +589,26 @@ for(const row of movements.split('\n')){
  const e={id,name,aliases:alternativeNames,pattern,group,primary:ids,secondary,stable,tools,difficulty,kind:p.kind,movement:p.movement,action,side,measure,emphasis,instructions,cue:p.cue,error:p.error,safety:p.safety,evidence:specific[name]||['Biomechanical',groups[group].training,groups[group].ref]};
  if(byId[id])throw Error(id);items.push(e);byId[id]=e;
 }
+const otherNames={bench_press:['Barbell Bench Press','Flat Barbell Bench Press'],incline_bench_press:['Incline Barbell Bench Press'],decline_bench_press:['Decline Barbell Bench Press'],smith_machine_bench_press:['Smith Machine Flat Bench Press'],smith_incline_press:['Smith Machine Incline Bench Press'],horizontal_cable_fly:['Cable Chest Fly'],feet_elevated_push_up:['Decline Push-Up'],chest_dip:['Chest-Focused Dip'],bent_over_row:['Barbell Bent-Over Row'],dumbbell_row:['Single-Arm Dumbbell Row'],chest_supported_row:['Chest-Supported Dumbbell Row'],wide_grip_row:['Wide-Grip Cable Row'],single_arm_kneeling_pulldown:['Single-Arm Lat Pulldown'],shoulder_press:['Standing Barbell Overhead Press'],dumbbell_shoulder_press:['Seated Dumbbell Shoulder Press'],cable_lateral_raise:['Cable Side Raise','Single Arm Cable Lateral Raise'],reverse_fly:['Dumbbell Rear Delt Fly'],cable_reverse_fly:['Cable Rear Delt Fly'],skull_crusher:['Skullcrusher'],triceps_dip:['Triceps Focused Dip'],dumbbell_triceps_kickback:['Triceps Kickback'],single_leg_leg_press:['Single Leg Press'],supported_sissy_squat:['Sissy Squat'],hip_thrust:['Barbell Hip Thrust'],cable_kickback:['Cable Glute Kickback'],seated_hip_adduction:['Hip Adduction Machine'],band_dorsiflexion:['Resisted Ankle Dorsiflexion'],resisted_pronation:['Wrist Pronation'],resisted_supination:['Wrist Supination'],band_finger_extension:['Finger Extension'],weighted_plank:['Loaded Plank'],romanian_deadlift:['Romanian DL']};
+for(const e of items){
+ e.aliases.push(...(otherNames[e.id]||[]));
+ if(e.name.startsWith('Assisted '))e.measure='assist';
+ else if(/^Weighted (Chest Dip|Pull-Up|Chin-Up|Triceps Dip|Push-Up)$/.test(e.name))e.measure='added';
+ else if(e.name==='Walking Lunge for Distance')e.measure='meters';
+ else if(e.name==='Kneeling Cable Anti-Extension Hold')e.measure='hold';
+ else if(e.measure==='reps'&&e.tools.includes('Resistance band'))e.measure='band';
+ else if(e.measure==='reps'&&e.tools[0]==='Bodyweight')e.measure='body';
+ if(/Clean Pull|High Pull|Push Press|Upright Row|Russian Twist|Landmine Rotation|Weighted Crunch/.test(e.name))e.measure='load';
+ if(/Weighted (Pull-Up|Chin-Up)/.test(e.name))e.tools.push('Pull-up bar','Dip belt');
+ if(e.id==='weighted_plank'||e.id==='weighted_push_up')e.tools=['Weighted vest','Bodyweight'];
+ if(/Sled Push|Sled Drag/.test(e.name)){e.tools=['Sled'];e.action='Hip and knee extension against sled resistance';e.cue='Keep a steady pace';e.safety='Keep the lane clear';e.instructions[2]='Slow to a stop before releasing the sled.'}
+ if(e.measure==='meters')e.instructions[2]='Finish standing with feet together.';
+ if(e.name.includes('High Pull')||e.name==='Clean Pull'){e.safety='Learn the pull with qualified coaching and light loads first.';e.action='Explosive hip and knee extension with shoulder elevation'}
+ capabilities(e)
+}
 const index=new Map(items.map(e=>[normalize(e.name),e]));
 for(const e of items)for(const n of e.aliases)if(!index.has(normalize(n)))index.set(normalize(n),e);
-function find(name){return index.get(normalize(name))}
+function find(name){return index.get(normalize(name||''))}
 function muscleText(m){const g=groups[m.parent];return normalize([m.name,m.latin,m.tags,g.name,g.subtitle].join(' '))}
 function match(text,q){
  const words=normalize(q).split(' ').filter(w=>!['exercises','exercise','workouts'].includes(w));
@@ -604,6 +621,13 @@ for(const e of items){
  e.alternatives=items.filter(x=>x!==e&&(x.primary.some(k=>e.primary.includes(k))||x.pattern===e.pattern)).sort((a,b)=>score(b)-score(a)).slice(0,3).map(x=>x.id);
  function score(x){if(e.name==='Incline Dumbbell Bench Press'&&['Incline Bench Press','Incline Machine Press','Low-to-High Cable Fly'].includes(x.name))return 100;return (x.pattern===e.pattern?3:0)+x.primary.filter(k=>e.primary.includes(k)).length*4}
 }
-return {groups,muscles,items,byId,references,find,match,normalize,muscleText,shortNames};
+function addCustom(x){
+ if(!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>80||!Object.hasOwn(modes,x.measure)||!muscles[x.primary]||!/^user_[a-z0-9_-]+$/.test(x.id)||byId[x.id]||find(x.name))return;
+ const group=muscles[x.primary].parent;
+ const e=capabilities({custom:true,id:x.id,name:x.name,measure:x.measure,aliases:x.aliases||[],primary:[x.primary],secondary:(x.secondary||[]).filter(k=>muscles[k]&&k!==x.primary),stable:[],tools:[x.gear],group,pattern:'custom',side:x.side||'Bilateral',action:x.motion||'Self-defined',kind:'Custom',movement:x.motion||'Custom',difficulty:'Personal',emphasis:[],instructions:[x.notes||'No instructions saved.'],cue:'Follow your saved technique notes',error:'Changing the setup between comparisons',safety:'Choose a controlled range',evidence:['User entry','Muscle assignment supplied by you.',groups[group].ref],alternatives:items.filter(v=>v.primary.includes(x.primary)).slice(0,3).map(v=>v.id)});
+ e.search=normalize([e.name,...e.aliases,e.tools[0],e.movement,muscleText(muscles[x.primary])].join(' '));items.push(e);byId[x.id]=e;
+ for(const n of [e.name,...e.aliases])if(!find(n))index.set(normalize(n),e)
+}
+return {groups,muscles,items,byId,references,find,match,normalize,muscleText,shortNames,addCustom};
 })();
 

@@ -38,14 +38,16 @@ const Guide=(()=>{
      const g=G[region[zone]],ids=muscles.filter(m=>m.zone===zone).map(m=>m.id);
      if(zone==='hands')ids.push('ff','fe','pg','sg','cr');
      if(zone==='deltoids')ids.splice(ids.indexOf(front?'dr':'da'),1);
+     const heat=typeof selection==='object'&&selection!==null;
      const active=interactive&&g&&g.id===selection;
      let fill=interactive?(active?blue:g?'#aebedb':'#dce3ef'):paint(ids);
+     if(heat&&g)fill=selection[g.id]||colors[3];
      if(!interactive&&zone==='chest'&&!['pn'].includes(selection)&&!exercise?.primary.includes('pn')){
        const grad='fibers'+view;
        const shades=['pc','pm','pl'].map(k=>paint([k]));
        artwork+='<defs><linearGradient id="'+grad+'" x2="0%" y2="100%">'+shades.map((c,i)=>'<stop offset="'+[0,33,74][i]+'%" stop-color="'+c+'"/><stop offset="'+[33,74,100][i]+'%" stop-color="'+c+'"/>').join('')+'</linearGradient></defs>';fill='url(#'+grad+')'
      }
-     const attrs=interactive&&g?' tabindex="0" role="button" aria-label="'+esc(g.name)+'" aria-pressed="'+!!active+'" data-go="zone:'+g.id+'"':'';
+     const attrs=interactive&&g?' tabindex="0" role="button" aria-label="'+esc(g.name)+'" aria-pressed="'+!!active+'" data-go="zone:'+g.id+'"'+(heat?' data-do="zone:'+g.id+'"':'')+'':'';
      artwork+='<g fill="'+fill+'"'+attrs+'>'+paths.map((d,i)=>{
        let sub;
        if(!interactive&&zone==='upper-back')sub=[1,5].includes(i)?['lu','ll']:['inf','tm','ta','rn','rm'];
@@ -65,7 +67,7 @@ const Guide=(()=>{
    return '<svg class="gear" viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'
  };
  function row(e){
-   return '<div class="exrow">'+btn('exercise:'+e.id,icon(e.tools[0])+'<span>'+esc(e.name)+'<small>'+esc(e.tools[0])+' · '+e.difficulty+' · '+e.kind+'</small></span>','exlink')+favorite(e)+'</div>'
+   return '<div class="exrow">'+btn('exercise:'+e.id,icon(e.tools[0])+'<span>'+esc(e.name)+'<small>'+esc(e.tools[0])+' · '+esc(e.difficulty)+' · '+esc(e.kind)+'</small></span>','exlink')+favorite(e)+'</div>'
  }
  function related(id,g){
    const ids=id?[id]:g?G[g].ids:[];
@@ -116,21 +118,21 @@ const Guide=(()=>{
  function performance(e){
    const u=state.draft.unit,history=[];
    for(const x of state.history){
-     const ex=x.exercises.filter(a=>find(a.name)===e);
+     const ex=x.exercises.filter(a=>find(a.name)===e&&(!machine(e)||(a.device||'')===apparatus(e)));
      if(ex.length)history.push({...x,exercises:ex.map(a=>({...a,name:e.name}))})
    }
    if(!history.length)return '';
    history.sort((a,b)=>a.date.localeCompare(b.date));
    const all=history.flatMap(x=>x.exercises.flatMap(a=>a.sets.map(s=>({s,x}))));
    const recent=all.at(-1),working=all.filter(a=>!a.s.warm),last=working.at(-1)||recent;
-   const unit=last.s.w?u:quantity(last.s).toLowerCase(),metric=a=>a.s.w?a.s.w*toLb(a.x.unit)/toLb(u):a.s.r;
+   const unit=last.s.w&&e.measure!=='assist'?u:quantity(last.s).toLowerCase(),metric=a=>a.s.w&&e.measure!=='assist'?a.s.w*toLb(a.x.unit)/toLb(u):a.s.r;
    const data=working.filter(a=>a.s.mode===last.s.mode);
    const points=new Map();
    for(const a of data)points.set(a.x.date,Math.max(points.get(a.x.date)||0,metric(a)));
    const y=[...points.values()],peak=y.reduce((a,b)=>Math.max(a,b),0);
-   const est=e.measure?null:estimate(history,e.name,today(),u).max;
+   const est=e.measure||machine(e)?null:estimate(history,e.name,today(),u).max;
    const coords=y.map((v,i)=>[(y.length===1?200:10+i*380/(y.length-1)),95-84*v/peak]);
-   return wrap(hint('Your history')+h(e.name,3)+facts([['Last trained',pretty(recent.x.date)],['Last working set',working.length?setText(last.s,last.x.unit):'Warm-ups only'],['Recorded sets',all.length],...(peak?[['Best '+(last.s.w?'load':unit),fmt(peak)+' '+unit]]:[]),...(est?[['90-day estimated 1RM',fmt(est)+' '+u]]:[])])+(peak?'<details open><summary>Daily best · '+unit+'</summary><svg viewBox="0 0 400 106" role="img" aria-label="Best by training day in '+unit+'"><path d="M0 30H400M0 65H400M0 100H400" stroke="#e0e7f6"/><polyline stroke="#243bea" stroke-width="3" fill="none" points="'+coords.join(' ')+'"/>'+coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#243bea"/>').join('')+'</svg><small>'+[...points].map(([d,v])=>pretty(d)+' · '+fmt(v)).join(' / ')+'</small></details>':''),'performance')
+   return wrap(hint('Your history')+h(e.name,3)+facts([['Last trained',pretty(recent.x.date)],['Last working set',working.length?showSet(last.s,last.x.unit):'Warm-ups only'],['Recorded sets',all.length],...(peak?[['Best '+(last.s.w&&e.measure!=='assist'?'load':unit),fmt(peak)+' '+unit]]:[]),...(est?[['90-day estimated 1RM',fmt(est)+' '+u]]:[])])+(peak?'<details open><summary>Daily best · '+unit+'</summary><svg viewBox="0 0 400 106" role="img" aria-label="Best by training day in '+unit+'"><path d="M0 30H400M0 65H400M0 100H400" stroke="#e0e7f6"/><polyline stroke="#243bea" stroke-width="3" fill="none" points="'+coords.join(' ')+'"/>'+coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#243bea"/>').join('')+'</svg><small>'+[...points].map(([d,v])=>pretty(d)+' · '+fmt(v)).join(' / ')+'</small></details>':''),'performance')
  }
  function exists(e){return state.draft.exercises.some(a=>find(a.name)===e)}
  function add(e){
@@ -179,6 +181,7 @@ const Guide=(()=>{
    root.onclick=ev=>{
      const target=ev.target.closest('[data-go]');if(!target)return;
      const [a,id,muscle]=target.dataset.go.split(':');
+     if(a==='activity'){goTab('load');return}
      if(a==='home'){reset();draw();scrollTo(0,0);return}
      if(a==='back')return back();
      if(a==='workout'){show('log');scrollTo(0,0);return}
@@ -217,6 +220,6 @@ const Guide=(()=>{
      if(c.type==='home')$('directory').innerHTML=directory();else $('hits').innerHTML=results()
    }
  }
- return {reset,draw,performance}
+ return {reset,draw,performance,body,browse:id=>go('list',G[id]?id:'',{muscle:M[id]?id:''}),open:id=>go('exercise',id)}
 })();
 

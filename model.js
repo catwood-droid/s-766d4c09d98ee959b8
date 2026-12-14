@@ -7,9 +7,9 @@ function validDate(d){
     Number.isFinite(dayNumber(d)) && new Date(dayNumber(d)*86400000).toISOString().startsWith(d);
 }
 const key=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
-const standard=name=>catalog.find(x=>key(x.name)===key(name));
-const validSet=s=>s && Number.isFinite(s.w) && [undefined,'reps','load','time','hold','distance'].includes(s.mode) &&
-  (['reps','time'].includes(s.mode)?s.w===0:s.w>0) && s.w<=100000 &&
+const standard=name=>Library.find(name);
+const validSet=s=>s && Number.isFinite(s.w) && (s.mode===undefined||Object.hasOwn(modes,s.mode)) &&
+  (unladen(s.mode)?s.w===0:s.mode==='assist'?s.w>=0:s.w>0) && (s.mode!=='band'||typeof s.band==='string'&&s.band.trim().length>0&&s.band.length<=60) && s.w<=100000 &&
   Number.isInteger(s.r) && s.r>=1 && s.r<=10000 && typeof s.warm==='boolean';
 function setMax(s){
   if(!validSet(s)||s.mode||s.warm||s.r>12)return null;
@@ -19,7 +19,7 @@ function setMax(s){
 function totals(exercises){
   const t={sets:0,reps:0,volume:0};
   for(const e of exercises)for(const s of e.sets)if(validSet(s)){
-    t.sets++;if(["time","hold","distance"].includes(s.mode))continue;t.reps+=s.r;t.volume+=s.w*s.r;
+    t.sets++;if(!hasReps(s.mode))continue;t.reps+=s.r;if(s.mode!=='assist')t.volume+=s.w*s.r;
   }
   return t;
 }

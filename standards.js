@@ -160,4 +160,3 @@ const cohorts={"4":[200,37.5,45,52.5,65,72.5,55,65,80,100,112.5,70,90,110,125,15
 "1705":[178,27.5,35,40,45,50,35,50,60,75,82.5,70,77.5,92.5,107.5,120],
 "1706":[174,32.5,37.5,45,57.5,67.5,42.5,55,72.5,87.5,117,70,92.5,110,125.5,140],
 "1707":[86,32.5,37.5,42.5,47.5,52.5,35,55,67.5,77.5,87.5,77.5,85,102.5,112.5,120]};
-const catalog=['Bench Press','Squat','Deadlift','Shoulder Press','Incline Bench Press','Front Squat','Romanian Deadlift','Barbell Curl','Dumbbell Bench Press','Dumbbell Shoulder Press','Dumbbell Curl','Lat Pulldown','Close Grip Bench Press','Sumo Deadlift','Hip Thrust','Dumbbell Row','Hammer Curl','Dumbbell Lateral Raise','Leg Extension','Tricep Pushdown','Bent Over Row','Sled Leg Press','Seated Cable Row','Hack Squat','Incline Dumbbell Bench Press','Preacher Curl','Lying Leg Curl','Seated Leg Curl','T Bar Row','EZ Bar Curl','Bulgarian Split Squat'].map((name,i)=>({name,lift:i<3?i:null,db:name.includes('Dumbbell')||name==='Hammer Curl'}));

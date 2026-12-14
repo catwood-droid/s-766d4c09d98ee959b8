@@ -4,16 +4,16 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const countLabel=(n,noun)=>n+' '+noun+(n===1?'':'s');
 const fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:1});
 const today=()=>{const n=new Date();return new Date(+n-n.getTimezoneOffset()*60000).toISOString().slice(0,10)};
-const blank=mode=>mode?{w:['time','reps'].includes(mode)?0:null,r:null,warm:false,mode}:{w:null,r:null,warm:false};
-const quantity=s=>s.mode==='distance'?'Meters':['time','hold'].includes(s.mode)?'Seconds':'Reps';
-const setText=(s,u='')=>(s.warm?'W ':'')+(s.w?fmt(s.w)+(u?' '+u:'')+' × ':'')+s.r+({time:' s',hold:' s',distance:' m',reps:' reps'}[s.mode]||'');
+const blank=mode=>mode?{w:unladen(mode)?0:null,r:null,warm:false,mode}:{w:null,r:null,warm:false};
+const quantity=s=>lengthMode(s.mode)?'Meters':['time','hold'].includes(s.mode)?'Seconds':'Reps';
+const setText=(s,u='')=>(s.warm?'W ':'')+(s.mode==='assist'?'Assist ':'')+(s.mode==='added'?'+':'')+(s.w||s.mode==='assist'?fmt(s.w)+(u?' '+u:'')+' × ':'')+s.r+({time:' s',hold:' s',distance:' m',meters:' m',reps:' reps',body:' reps',band:' reps'}[s.mode]||'');
 const entryHint=e=>{
  const m=e.sets[0].mode;
  if(m==='time'||m==='reps')return 'No load needed · Log '+quantity(e.sets[0]).toLowerCase();
  return standard(e.name)?.db||Library.find(e.name)?.tools.includes('Dumbbell')?'Use one dumbbell’s weight':'Include the bar when applicable'
 };
-const lift=name=>({name,sets:[blank(Library.find(name)?.measure)]});
-const fresh=(unit='lb')=>({date:today(),unit,exercises:[lift('Bench Press')]});
+function lift(name){const e=lookup(name);return {name,...(e?{eid:e.id}:{}),...(machine(e)&&state&&gym()?{device:apparatus(e)}:{}),sets:[blank(e?.measure)]}}
+const fresh=(unit='lb')=>({date:today(),unit,exercises:[{name:'Bench Press',sets:[blank()]}]});
 const storageKey='setbook-v2';
 let state=null,session=null,mode='login',busy=false;
 function warn(message){$('warning').hidden=false;$('warning').textContent=message}
@@ -187,12 +187,17 @@ $('account').onsubmit=async ev=>{
     busy=false;$('submitAuth').disabled=false;$('submitAuth').textContent=oldLabel
   }
 };
+function receivePlan(){
+  if(!session)return;
+  if(location.hash.startsWith('#plan=')){const text=location.hash.slice(6);history.replaceState(null,'',location.pathname+location.search);importPlan(text)}
+}
+window.addEventListener('hashchange',receivePlan);
 function openSession(active,value){
-  session=active;state=value;Pins.remember(active.name);
+  session=active;state=value;for(const x of state.custom||[])Library.addCustom(x);Pins.remember(active.name);
   if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
     JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
   $('account').reset();$('remember').checked=false;
-  $('gate').hidden=true;$('workspace').hidden=false;show('log');
+  $('gate').hidden=true;$('workspace').hidden=false;show('home');receivePlan()
   window.scrollTo(0,0);
 }
 function lockPage(){
@@ -252,6 +257,7 @@ async function startLogin(){
 let timer;
 function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3500)}
 function modal(title,html){
+  if($('modal').open)closeDialog();
   $('dialogTitle').textContent=title;$('body').innerHTML=html;$('error').textContent='';$('modal').showModal();
 }
 const closeDialog=()=>{$('modal').close();$('body').replaceChildren()};
@@ -261,15 +267,7 @@ function ask(title,message,action,yes){
   modal(title,'<p>'+message+'</p><button class="primary wide" id="yes">'+action+'</button>');
   $('yes').onclick=()=>{closeDialog();yes()};
 }
-let page='log';
-function show(tab){
-  page=tab;
-  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
-  for(const t of ['log','past','trends','guide','share'])$(t).hidden=t!==tab;
-  const p=state.profile;
-  $('profile').textContent=p?fmt(p.lb/toLb(state.draft.unit))+' '+state.draft.unit+' · Age '+p.age:'Set up profile';
-  if(tab==='share')sharePage();else if(tab==='guide')Guide.draw();else if(tab==='log')draw();else if(tab==='past')past();else trends();
-}
+let page='home';
 for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{if(b.dataset.tab==='guide'&&page==='guide')Guide.reset();show(b.dataset.tab);scrollTo(0,0)};
 $('setup').onclick=$('profile').onclick=()=>{
   const p=state.profile,u=state.draft.unit;
@@ -284,75 +282,9 @@ $('setup').onclick=$('profile').onclick=()=>{
   $('form').onsubmit=e=>{e.preventDefault();done({lb:$('bw').valueAsNumber*toLb(u),age:$('age').valueAsNumber,group:+$('group').value})};
   if(p)$('forget').onclick=()=>done(null);
 };
-function picker(i){
-  modal(i==null?'Add exercise':'Change exercise','<button class="wide soft" id="browseMuscles">Browse by Muscle</button><input id="search" aria-label="Search exercises" placeholder="Search or type a custom lift" maxlength="80"><div id="choices"></div><button class="wide primary" id="custom" hidden>Add custom exercise</button>');
-  $('browseMuscles').onclick=()=>{closeDialog();Guide.reset();show('guide');scrollTo(0,0)};
-  const names=new Map([...catalog,...Library.items].map(x=>[key(x.name),x.name]));
-  for(const h of state.history)for(const e of h.exercises)if(!names.has(key(e.name)))names.set(key(e.name),e.name);
-  const d=state.draft;
-  function choose(name){
-    if(d.exercises.some((e,j)=>j!==i&&(key(e.name)===key(name)||Library.find(name)&&Library.find(name)===Library.find(e.name)))){$('error').textContent='Already in this workout. Add a set to that exercise.';return}
-    if(i==null)d.exercises.push(lift(name));else {
-      const ex=d.exercises[i],next=lift(name);
-      if(ex.sets[0].mode!==next.sets[0].mode){
-        if(ex.sets.some(s=>s.w||s.r!=null||s.warm)||ex.sets.length>1){$('error').textContent='These sets use different units. Add a separate exercise to keep your entries.';return}
-        d.exercises[i]=next
-      }else ex.name=name
-    }
-    closeDialog();draw();$('lift'+(i??d.exercises.length-1)).focus();
-  }
-  function search(){
-    const q=key($('search').value);
-    $('choices').replaceChildren();$('error').textContent='';
-    for(const [id,name] of names)if(id.includes(q)){
-      const b=document.createElement('button');b.textContent=name;b.onclick=()=>choose(name);$('choices').append(b);
-    }
-    $('custom').hidden=!q||names.has(q);
-    $('custom').onclick=()=>choose($('search').value.trim());
-  }
-  $('search').oninput=search;search();$('search').focus();
-}
 $('addLift').onclick=()=>picker(null);
-function draw(){
-  const d=state.draft;
-  $('pitch').hidden=!!state.profile;
-  $('date').max=today();$('date').value=d.date;$('unit').value=d.unit;
-  $('heading').textContent=state.edit==null?'New workout':'Edit workout';
-  $('clear').textContent=state.edit==null?'Reset draft':'Cancel edit';
-  $('save').textContent=state.edit==null?'Save workout':'Save changes';
-  $('cards').innerHTML=d.exercises.map((e,i)=>`<article class="box">
-  <div class="bar"><button class="lift" id="lift${i}" data-act="change">${esc(e.name)}</button>${d.exercises.length>1?'<button data-act="drop" class="link" aria-label="Remove exercise">×</button>':''}</div>
-  <small class="sub">${entryHint(e)} · Tap a set number for warm-up</small>
-  <div class="row label"><span>#</span><span>Load (${d.unit})</span><span>${quantity(e.sets[0])}</span><span>${e.sets[0].mode?"":"Est. 1RM"}</span></div>
-  ${e.sets.map((s,j)=>`<div class="row" data-j="${j}">
-    <button class="${s.warm?'warm':''}" data-act="warm" aria-pressed="${s.warm}" aria-label="Warm-up set ${j+1}">${s.warm?'W':j+1}</button>
-    <input aria-label="Weight set ${j+1}" type="number" data-field="w" ${["time","reps"].includes(s.mode)?"disabled":""} step="any" min="0.000001" max="100000" inputmode="decimal" value="${s.w??''}" placeholder="–">
-    <input aria-label="${quantity(s)} set ${j+1}" type="number" data-field="r" min="1" max="10000" inputmode="numeric" value="${s.r??''}" placeholder="–">
-    <b id="m${i}-${j}"></b><button class="remove" data-act="remove" aria-label="Remove set ${j+1}">×</button></div>`).join('')}
-  <div class="line setactions"><button class="soft" data-act="add">＋ Add set</button><button data-act="repeat">Repeat last</button></div>
-  <div class="result" id="r${i}"></div></article>`).join('');
-  Array.from($('cards').children).forEach((card,i)=>{
-    const e=d.exercises[i];
-    card.oninput=ev=>{
-      const input=ev.target;
-      if(!input.dataset.field)return;
-      e.sets[input.closest('.row').dataset.j][input.dataset.field]=input.value===''?null:input.valueAsNumber;refresh();
-    };
-    card.onclick=ev=>{
-      const act=ev.target.dataset.act,j=+(ev.target.closest('.row')?.dataset.j??0);
-      if(!act)return;
-      if(act==='change')return picker(i);
-      if(act==='drop')return ask('Remove exercise?',esc(e.name)+' and its sets will leave the draft.','Remove',()=>{d.exercises.splice(i,1);draw()});
-      if(act==='add')e.sets.push(blank(e.sets[0].mode));
-      if(act==='repeat')e.sets.push({...e.sets.at(-1)});
-      if(act==='remove'){e.sets.splice(j,1);if(!e.sets.length)e.sets.push(blank(e.sets[0]?.mode||Library.find(e.name)?.measure))}
-      if(act==='warm')e.sets[j].warm=!e.sets[j].warm;
-      draw();
-      if(act==='add')$('cards').children[i].querySelector('[data-j="'+(e.sets.length-1)+'"] input:enabled').focus();
-    };
-  });
-  refresh();
-}
+$('sessionNotes').oninput=()=>{state.draft.notes=$('sessionNotes').value;persist()};
+$('sessionName').oninput=()=>{state.draft.title=$('sessionName').value;persist()};
 function ratingHtml(name,max,u){
   if(!max)return '<small>Add a working set of 1–12 reps to estimate your max.</small>';
   const r=rate(name,max,state.profile,u);
@@ -368,11 +300,11 @@ function refresh(){
   const d=state.draft,history=state.history.filter((_,i)=>i!==state.edit).concat(d);
   const ranks=[];
   d.exercises.forEach((e,i)=>{
-    e.sets.forEach((s,j)=>$('m'+i+'-'+j).textContent=fmt(setMax(s)));
+    e.sets.forEach((s,j)=>$('m'+i+'-'+j).textContent=s.mode?(validSet(s)?'✓':'—'):fmt(setMax(s)));
     if(e.sets[0].mode){
       $('r'+i).innerHTML='<small>'+countLabel(e.sets.filter(validSet).length,'complete set')+' · Tracked without a max estimate</small>';return
     }
-    const est=validDate(d.date)?estimate(history,e.name,d.date,d.unit):{max:null,count:0,days:0};
+    const est=validDate(d.date)?estimate(history.map(h=>({...h,exercises:h.exercises.filter(a=>(a.device||'')===(e.device||''))})),e.name,d.date,d.unit):{max:null,count:0,days:0};
     const r=rate(e.name,est.max,state.profile,d.unit);
     if(r&&!r.outside&&e.sets.some(s=>setMax(s)!=null))ranks.push(r.rank);
     $('r'+i).innerHTML=`<div class="bar"><div><small>90-day estimated 1RM</small><strong>${fmt(est.max)} ${d.unit}</strong></div>
@@ -387,11 +319,11 @@ function summary(h,ranks){
   ${ranks.length?'<p>Workout rating · '+average(ranks)+' ('+ranks.length+' rated)</p>':''}</div>`;
 }
 const average=ranks=>levels[Math.round(ranks.reduce((a,b)=>a+b,0)/ranks.length)];
-$('date').onchange=()=>{state.draft.date=$('date').value;refresh()};
+$('date').onchange=()=>{state.draft.date=$('date').value;draw()};
 $('unit').onchange=()=>{
   const d=state.draft,u=$('unit').value;
-  for(const e of d.exercises)for(const s of e.sets)if(s.w!=null)s.w=+(s.w*toLb(d.unit)/toLb(u)).toFixed(6);
-  d.unit=u;show('log')
+
+  changeUnit(u);show('log')
 };
 function reset(){state.draft=fresh(state.draft.unit);state.edit=null;show('log')}
 $('clear').onclick=()=>ask('Discard draft?','Saved workouts will stay in your history.','Discard',reset);
@@ -399,11 +331,11 @@ $('save').onclick=()=>{
   const d=state.draft;
   if(!validDate(d.date)||d.date>today())return toast('Choose a date up to today.');
   for(const inp of $('cards').querySelectorAll('input')){
-    if(!inp.value||!inp.checkValidity()){inp.focus();return toast('Check the load and enter a whole number of reps, seconds or meters.')}
+    if(!inp.checkValidity()){inp.focus();return toast('Check the load and enter a whole number of reps, seconds or meters.')}
   }
   if(!validWorkout(d))return toast('Check the exercise and set values.');
   if(state.edit==null)state.history.unshift(d);else state.history[state.edit]=d;
-  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);
+  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);if(!changed&&$('warning').hidden)showCelebration(records(state.history,unit(),state.profile).events);
 };
 
 const pretty=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
@@ -412,8 +344,8 @@ function past(){
   $('entries').innerHTML=state.history.map((h,i)=>({h,i})).sort((a,b)=>b.h.date.localeCompare(a.h.date)).map(({h,i})=>{
     const t=totals(h.exercises);
     return `<article class="box"><div class="bar"><h3>${pretty(h.date)}</h3><b>${fmt(t.volume)} ${h.unit}</b></div>
-    <p>${countLabel(t.sets,'set')} · ${countLabel(t.reps,'rep')}</p>
-    ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>setText(s)).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
+    ${flex(act('detail:'+i,h.title||'Details')+act('fromHistory:'+i,'Save as template'))}<p>${countLabel(t.sets,'set')} · ${countLabel(t.reps,'rep')}</p>
+    ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>esc(showSet(s))).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
     <div class="line"><button data-edit="${i}">Edit</button><button data-copy="${i}">Repeat</button><button class="link danger" data-delete="${i}">Delete</button></div></article>`;
   }).join('')||empty;
 }
@@ -427,51 +359,21 @@ $('entries').onclick=ev=>{
   });
   const start=()=>{
     state.draft=JSON.parse(JSON.stringify(state.history[i]));state.edit=a.edit==null?null:i;
-    if(state.edit==null)state.draft.date=today();
+    if(state.edit==null){state.draft.date=today();for(const ex of state.draft.exercises)for(const s of ex.sets)delete s.tested}
     show('log');window.scrollTo(0,0);
   };
-  if(state.edit!=null||state.draft.exercises.length>1||state.draft.exercises[0].sets.some(s=>s.w!=null||s.r!=null))
+  if(!emptyDraft()||state.draft.title||state.draft.notes)
     return ask('Replace current draft?','Unsaved changes will be lost.','Replace draft',start);
   start()
 };
-function trends(){
-  const h=state.history,u=state.draft.unit;
-  const names=[...new Map(h.flatMap(x=>x.exercises.map(e=>[key(e.name),e.name]))).values()];
-  const sel=$('range'),last=sel.value;
-  sel.replaceChildren(...names.map(n=>new Option(n,n)));sel.hidden=!names.length;
-  if(names.includes(last))sel.value=last;
-  if(!names.length){$('results').innerHTML=empty;return}
-  const name=sel.value,dates=[...new Set(h.filter(x=>x.exercises.some(e=>key(e.name)===key(name)&&e.sets.some(setMax))).map(x=>x.date))].sort();
-  const values=dates.map(d=>({d,...estimate(h,name,d,u)})).filter(x=>x.max);
-  const current=estimate(h,name,today(),u);
-  if(!values.length&&Library.find(name)?.measure){
-    $('results').innerHTML=Guide.performance(Library.find(name));return
-  }
-  const previous=values.filter(v=>v.d<dates.at(-1)).at(-1);
-  const change=previous&&current.max?100*(current.max/previous.max-1):null;
-  const rows=names.map(n=>{const {max}=estimate(h,n,today(),u);return {n,max,r:rate(n,max,state.profile,u)}});
-  const ranks=rows.filter(x=>x.r?.label).map(x=>x.r.rank);
-  const max=values.reduce((m,x)=>Math.max(m,x.max),0),min=values.reduce((m,x)=>Math.min(m,x.max),max);
-  const pts=values.map(({max:m,d})=>[values.length===1?250:12+476*(dayNumber(d)-dayNumber(values[0].d))/(dayNumber(values.at(-1).d)-dayNumber(values[0].d)),max===min?80:145-130*(m-min)/(max-min)]);
-  $('results').innerHTML=`<div class="layout"><div class="box"><small>${esc(name)} · Current estimated 1RM</small><h1>${fmt(current.max)} ${u}</h1>
-  <p>${countLabel(current.count,'working set')} across ${countLabel(current.days,'day')} in the past 90 days</p>
-  ${change==null?'':'<p><b>'+(change>0?'+':'')+fmt(change)+'%</b> vs. your estimate on '+pretty(previous.d)+'</p>'}
-  ${current.max?ratingHtml(name,current.max,u):'<p>No recent qualifying sets.</p>'}
-  ${values.length?`<svg role="img" aria-label="Estimated max by training date, values listed below" viewBox="0 0 500 160" class="chart"><path d="M0 15H500 M0 80H500 M0 145H500" stroke="#dce2ef" stroke-dasharray="5 4"/><polyline points="${pts.join(' ')}" stroke="#243bea" fill="none" stroke-width="4"/>${pts.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="5" fill="#243bea"/>').join('')}</svg>
-  <div class="bar"><small>${pretty(values[0].d)}</small><small>Peak · ${fmt(max)} ${u}</small></div>
-  <details><summary>View estimates by date</summary>${values.reverse().map(x=>'<p>'+pretty(x.d)+' · '+fmt(x.max)+' '+u+'</p>').join('')}</details>`:''}</div>
-  <div><div class="hero"><small>Competition tiers · 90 days</small><strong>${ranks.length?average(ranks):'Unrated'}</strong><small>${ranks.length} of ${names.length} exercises rated · Saved workouts</small></div>
-  <div class="box"><h3>All exercises</h3><p>Current estimates in ${u}</p>${rows.map(({n,max,r})=>'<div class="bar statline"><span>'+esc(n)+'</span><b>'+fmt(max)+'</b><small>'+(r?.label||'—')+'</small></div>').join('')}</div></div></div>`;
-}
-$('range').onchange=trends;
 function download(name,content,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
 }
-function csv(){
-  const lines=['Date,Exercise,Unit,Set,Weight,Reps,Volume,Estimated 1RM,Warmup,Workout,Mode'];
-  state.history.forEach((h,id)=>h.exercises.forEach(e=>e.sets.forEach((s,i)=>{
+function csv(history=state.history){
+  const lines=['Date,Exercise,Unit,Set,Weight,Reps,Volume,Estimated 1RM,Warmup,Workout,Mode,Details'];
+  history.forEach((h,id)=>h.exercises.forEach(e=>e.sets.forEach((s,i)=>{
     const safe=e.name.replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""');
-    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,totals([{sets:[s]}]).volume,setMax(s)??'',+s.warm,id,s.mode||''].join(','));
+    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,totals([{sets:[s]}]).volume,setMax(s)??'',+s.warm,id,s.mode||'',s.band||s.side||s.rpe!=null||s.rir!=null||s.tested||e.device?encodeURIComponent(JSON.stringify([s.band,s.side,s.rpe,s.rir,s.tested,e.device])):''].join(','));
   })));
   return lines.join('\r\n');
 }
@@ -479,7 +381,7 @@ function importCsv(text){
   const [head,...lines]=text.trim().split(/\r?\n/),groups=new Map();
   if(!head.startsWith('Date,Exercise,Unit,Set,Weight,Reps,'))throw Error('Use a Setbook CSV with the original header.');
   for(const line of lines){
-    const [date,name,unit,num,w,r,,,warm,id,measure]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    const [date,name,unit,num,w,r,,,warm,id,measure,details]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
     if(!name||!num||!['','0','1',undefined].includes(warm))throw Error('Invalid CSV row.');
     const n=name.replace(/^"|"$/g,'').replaceAll('""','"').trim();
     const k=[date,unit,id].join('|');
@@ -488,6 +390,14 @@ function importCsv(text){
     let e=g.exercises.find(e=>key(e.name)===key(n));
     if(!e){e={name:n,sets:[]};g.exercises.push(e)}
     e.sets.push({w:+w,r:+r,warm:warm==='1',...(measure?{mode:measure}:{})});
+    if(details){
+     const [band,side,rpe,rir,tested,device]=JSON.parse(decodeURIComponent(details)),s=e.sets.at(-1);
+     if(typeof band==='string')s.band=band;
+     if(['Left','Right'].includes(side))s.side=side;
+     if(Number.isFinite(rpe))s.rpe=rpe;if(Number.isFinite(rir))s.rir=rir;
+     if(tested===true&&s.r===1)s.tested=true;
+     if(typeof device==='string')e.device=device.slice(0,60)
+    }
   }
   return [...groups.values()];
 }
@@ -507,7 +417,7 @@ $('transfer').onclick=$('help').onclick=()=>{
       const data=await file.text();
       const pack=file.name.toLowerCase().endsWith('.csv')?{version:2,history:importCsv(data),profile:null}:JSON.parse(data);
       if(pack.version!==2||!Array.isArray(pack.history)||!pack.history.every(h=>validWorkout(h)&&h.date<=today())||!validProfile(pack.profile))throw Error('Invalid Setbook file or future date.');
-      const fingerprint=h=>JSON.stringify([h.date,h.unit,h.exercises.map(e=>[e.name,e.sets.map(s=>[s.w,s.r,s.warm])])]);
+      const fingerprint=h=>JSON.stringify([h.date,h.unit,h.exercises.map(e=>[e.name,e.sets.map(s=>[s.w,s.r,s.warm,s.mode,s.band,s.side,s.rpe,s.rir,e.device])])]);
       const ids=new Set(state.history.map(fingerprint));
       const items=pack.history.filter(h=>!ids.has(fingerprint(h)));
       const b=document.createElement('button');b.className='primary wide';
