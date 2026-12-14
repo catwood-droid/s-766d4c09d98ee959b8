@@ -8,17 +8,18 @@ function validDate(d){
 }
 const key=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
 const standard=name=>catalog.find(x=>key(x.name)===key(name));
-const validSet=s=>s && Number.isFinite(s.w) && s.w>0 && s.w<=100000 &&
+const validSet=s=>s && Number.isFinite(s.w) && [undefined,'reps','load','time','hold','distance'].includes(s.mode) &&
+  (['reps','time'].includes(s.mode)?s.w===0:s.w>0) && s.w<=100000 &&
   Number.isInteger(s.r) && s.r>=1 && s.r<=10000 && typeof s.warm==='boolean';
 function setMax(s){
-  if(!validSet(s)||s.warm||s.r>12)return null;
+  if(!validSet(s)||s.mode||s.warm||s.r>12)return null;
   if(s.r===1)return s.w;
   return s.w*((1+s.r/30)+36/(37-s.r))/2;
 }
 function totals(exercises){
   const t={sets:0,reps:0,volume:0};
   for(const e of exercises)for(const s of e.sets)if(validSet(s)){
-    t.sets++;t.reps+=s.r;t.volume+=s.w*s.r;
+    t.sets++;if(["time","hold","distance"].includes(s.mode))continue;t.reps+=s.r;t.volume+=s.w*s.r;
   }
   return t;
 }
@@ -73,3 +74,4 @@ function validProfile(p){
   return p===null||!!p&&Number.isInteger(p.age)&&p.age>=15&&p.age<=90&&
     [0,1].includes(p.group)&&Number.isFinite(p.lb)&&p.lb>0&&p.lb<3000;
 }
+

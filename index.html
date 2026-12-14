@@ -17,7 +17,13 @@
 <div class="entry box">
 <div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
 
-<h1 id="welcome">Welcome back</h1>
+<div id="pinView" hidden>
+<h2 id="pinName"></h2><div id="dots" role="img"></div>
+<p role="status" id="pinFeedback"></p><fieldset id="pinPad" aria-label="PIN keypad"></fieldset>
+<div id="pinChoices" hidden></div>
+<button class="link wide" id="pinPassword">Use Password Instead</button>
+<button class="link wide" id="switchAccount">Switch Account</button>
+</div><div id="loginForm"><h1 id="welcome">Welcome back</h1>
 <p id="intro"></p>
 <form id="account">
 <label>Username<input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="2" maxlength="40" placeholder="Your local username"></label>
@@ -26,18 +32,18 @@
 <label id="legacy" hidden><input type="checkbox" id="moveOld"> Move my existing local workouts and draft into this account and remove the old unprotected copy.</label>
 <label id="restoreLabel" hidden>Encrypted Setbook backup<input type="file" id="restoreFile" accept=".setbook"></label>
 <label class="rememberChoice"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="rememberNote">Remember me on this device</label>
-<small id="rememberNote">Anyone using this browser can open your workouts until you sign out.</small>
+<small id="rememberNote">Anyone using this browser can open your workouts until you sign out. This skips PIN entry.</small>
 <p id="authError" role="alert"></p>
 <button class="primary wide" id="submitAuth">Sign in</button>
-</form>
+</form><button id="selectPin" class="link wide" hidden>Use PIN</button><button class="link wide" id="chooseAccount" hidden>Switch Account</button>
 <button class="wide link" id="switchMode">Create account</button>
 <button class="wide link" id="restoreMode">Restore encrypted backup</button>
 <small>Accounts stay on this device. To switch devices, restore an encrypted backup. Use a unique passphrase. There’s no password reset.</small>
-</div></section>
+</div></div></section>
 <div id="workspace" hidden>
 <header><div class="wrap bar"><div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
-<nav aria-label="Pages"><button data-tab="log">Workout</button><button data-tab="trends">Progress</button><button data-tab="past">History</button></nav>
-<div class="line user"><button class="profile" id="profile">Set up profile</button><button id="logout">Sign out</button></div></div></header>
+<nav aria-label="Pages"><button data-tab="log"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 8v8m4-11v14m10-14v14m4-11v8M7 12h10"/></svg>Workout</button><button data-tab="trends"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 19h18M4 14l6-6 4 4 6-8"/></svg>Progress</button><button data-tab="past"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M4 5v5h5M4 10a8.5 8.5 0 1 1 .5 6M12 7v5l3 2"/></svg>History</button><button data-tab="guide"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M10 3h4l1 3 6 2-2 8-3-4v9H8v-9l-3 4-2-8 6-2zM8 10l4 2 4-2m-4 2v5"/></svg>Muscle Guide</button><button data-tab="share"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4M14 20v1M21 14v.1"/></svg>Share</button></nav>
+<div class="line user"><button class="profile" id="profile">Set up profile</button><button id="security" aria-label="Security" title="Security"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM9 11l2 2 4-4"/></svg></button><button id="logout">Sign out</button></div></div></header>
 <main class="wrap">
 <div id="warning" role="alert" hidden></div>
 <section id="log">
@@ -58,9 +64,19 @@
 </section>
 <section id="trends" hidden><div class="bar title"><h1>Progress</h1><select id="range" aria-label="Progress exercise"></select></div><div id="results"></div></section>
 <section id="past" hidden><div class="bar title"><h1>History</h1><button id="transfer">Import / export</button></div><div id="entries"></div></section>
+<section id="guide" hidden></section>
+<section id="share" hidden><div class="box sharing">
+<div class="label">Setbook &nbsp; / &nbsp; Invite a friend</div><h1>Share Setbook</h1>
+<p>Scan the QR code to start tracking your workouts with Setbook.</p>
+<canvas id="codeImage" role="img" aria-label="QR code for the public Setbook app"></canvas>
+<textarea aria-label="Public Setbook address" id="shareURL" readonly rows="2" spellcheck="false"></textarea>
+<div class="line"><button id="copyLink">Copy Link</button><button class="primary" id="shareApp">Share App</button></div>
+<button class="wide" id="saveQR">Download QR Code</button>
+<label><input id="branded" type="checkbox"> Include Setbook branding on download</label>
+<p>Only the public link is shared. Each person’s workouts stay on their own device.</p></div></section>
 <footer class="bar"><span><span id="saveStatus">Saved locally</span></span><button id="help">Install &amp; backup</button></footer>
 </main>
 <dialog id="modal"><div class="bar"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div><p id="error" role="alert"></p></dialog>
 <div id="toast" role="status" hidden></div>
-</div><script src="vendor.js"></script><script src="standards.js"></script><script src="model.js"></script><script src="vault.js"></script><script src="app.js"></script>
+</div><script src="vendor.js"></script><script src="standards.js"></script><script src="model.js"></script><script src="vault.js"></script><script src="data.js"></script><script src="anatomy.js"></script><script src="qr.js"></script><script src="security.js"></script><script src="share.js"></script><script src="guide.js"></script><script src="app.js"></script>
 </body></html>

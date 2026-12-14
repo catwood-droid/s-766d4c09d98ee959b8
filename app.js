@@ -4,8 +4,15 @@ const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll
 const countLabel=(n,noun)=>n+' '+noun+(n===1?'':'s');
 const fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:1});
 const today=()=>{const n=new Date();return new Date(+n-n.getTimezoneOffset()*60000).toISOString().slice(0,10)};
-const blank=()=>({w:null,r:null,warm:false});
-const lift=name=>({name,sets:[blank()]});
+const blank=mode=>mode?{w:['time','reps'].includes(mode)?0:null,r:null,warm:false,mode}:{w:null,r:null,warm:false};
+const quantity=s=>s.mode==='distance'?'Meters':['time','hold'].includes(s.mode)?'Seconds':'Reps';
+const setText=(s,u='')=>(s.warm?'W ':'')+(s.w?fmt(s.w)+(u?' '+u:'')+' × ':'')+s.r+({time:' s',hold:' s',distance:' m',reps:' reps'}[s.mode]||'');
+const entryHint=e=>{
+ const m=e.sets[0].mode;
+ if(m==='time'||m==='reps')return 'No load needed · Log '+quantity(e.sets[0]).toLowerCase();
+ return standard(e.name)?.db||Library.find(e.name)?.tools.includes('Dumbbell')?'Use one dumbbell’s weight':'Include the bar when applicable'
+};
+const lift=name=>({name,sets:[blank(Library.find(name)?.measure)]});
 const fresh=(unit='lb')=>({date:today(),unit,exercises:[lift('Bench Press')]});
 const storageKey='setbook-v2';
 let state=null,session=null,mode='login',busy=false;
@@ -112,7 +119,7 @@ $('account').addEventListener('reset',concealPasswords);
 function chooseMode(next){
   if(busy)return;
   concealPasswords();
-  mode=next;$('remember').checked=false;
+  mode=next;$('selectPin').hidden=true;$('chooseAccount').hidden=mode!=='login'||!Object.keys(localStorage).some(k=>k.startsWith(Vault.prefix));$('remember').checked=false;
   const create=mode==='new',restore=mode==='restore';
   $('welcome').textContent=create?'Create your account':restore?'Restore your workouts':'Welcome back';
   $('intro').textContent=create?'Keep your profile, workout history and unfinished sets together.':restore?'Choose a backup and enter its original password. Pick an unused local username.':'Sign in to pick up your last workout.';
@@ -170,6 +177,7 @@ $('account').onsubmit=async ev=>{
       try{remembered=await Remember.save(name,secret,salt)}
       catch{Remember.clear();deviceError=true}
     }else if(Remember.read())Remember.clear();
+    await Pins.verified(id,salt,mode);
     openSession({id,name,key:secret,salt,raw:saved,json,remembered},value);
     if(deviceError)toast('Signed in. This browser could not remember you.');
   }catch{
@@ -180,7 +188,7 @@ $('account').onsubmit=async ev=>{
   }
 };
 function openSession(active,value){
-  session=active;state=value;
+  session=active;state=value;Pins.remember(active.name);
   if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
     JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
   $('account').reset();$('remember').checked=false;
@@ -233,7 +241,7 @@ async function startLogin(){
     }
     let exists=false;
     for(let i=0;i<localStorage.length;i++)if(localStorage.key(i).startsWith(Vault.prefix))exists=true;
-    chooseMode(exists?'login':'new');
+    chooseMode(exists?'login':'new');if(exists)await Pins.start();
     if(raw)$('authError').textContent='Saved access is unavailable. Sign in with your password.';
     if(!window.isSecureContext||!window.crypto?.subtle||!('indexedDB' in window)){
       $('remember').disabled=true;
@@ -246,7 +254,8 @@ function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden
 function modal(title,html){
   $('dialogTitle').textContent=title;$('body').innerHTML=html;$('error').textContent='';$('modal').showModal();
 }
-const closeDialog=()=>$('modal').close();
+const closeDialog=()=>{$('modal').close();$('body').replaceChildren()};
+$('modal').addEventListener('close',()=>{if(!$('modal').open)$('body').replaceChildren()});
 $('close').onclick=closeDialog;
 function ask(title,message,action,yes){
   modal(title,'<p>'+message+'</p><button class="primary wide" id="yes">'+action+'</button>');
@@ -256,32 +265,40 @@ let page='log';
 function show(tab){
   page=tab;
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
-  for(const t of ['log','past','trends'])$(t).hidden=t!==tab;
+  for(const t of ['log','past','trends','guide','share'])$(t).hidden=t!==tab;
   const p=state.profile;
   $('profile').textContent=p?fmt(p.lb/toLb(state.draft.unit))+' '+state.draft.unit+' · Age '+p.age:'Set up profile';
-  if(tab==='log')draw();else if(tab==='past')past();else trends();
+  if(tab==='share')sharePage();else if(tab==='guide')Guide.draw();else if(tab==='log')draw();else if(tab==='past')past();else trends();
 }
-for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>show(b.dataset.tab);
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{if(b.dataset.tab==='guide'&&page==='guide')Guide.reset();show(b.dataset.tab);scrollTo(0,0)};
 $('setup').onclick=$('profile').onclick=()=>{
   const p=state.profile,u=state.draft.unit;
   modal('Your profile',`<form id="form"><label>Bodyweight (${u})<input required id="bw" type="number" inputmode="decimal" step="any" min="1" max="1000" value="${p?+(p.lb/toLb(u)).toFixed(4):''}"></label>
   <label>Age in years<input id="age" type="number" min="15" max="90" required inputmode="numeric" value="${p?.age??''}"></label>
   <label>Comparison group<select id="group" required><option value="">Choose standards</option><option value="0">Male</option><option value="1">Female</option></select></label>
   <p>For bench press, squat and deadlift comparisons against competitive lifters. You can log without a profile.</p>
-  <button class="primary wide">Save profile</button></form>${p?'<button class="wide link" id="forget">Remove profile</button>':''}`);
+  <button class="primary wide">Save profile</button></form><button class="link wide" id="profileSecurity">Security</button>${p?'<button class="wide link" id="forget">Remove profile</button>':''}`);
+  $('profileSecurity').onclick=()=>{closeDialog();Pins.settings()};
   $('group').value=p?.group??'';
   function done(v){state.profile=v;persist();closeDialog();show(page)}
   $('form').onsubmit=e=>{e.preventDefault();done({lb:$('bw').valueAsNumber*toLb(u),age:$('age').valueAsNumber,group:+$('group').value})};
   if(p)$('forget').onclick=()=>done(null);
 };
 function picker(i){
-  modal(i==null?'Add exercise':'Change exercise','<input id="search" aria-label="Search exercises" placeholder="Search or type a custom lift" maxlength="80"><div id="choices"></div><button class="wide primary" id="custom" hidden>Add custom exercise</button>');
-  const names=new Map(catalog.map(x=>[key(x.name),x.name]));
+  modal(i==null?'Add exercise':'Change exercise','<button class="wide soft" id="browseMuscles">Browse by Muscle</button><input id="search" aria-label="Search exercises" placeholder="Search or type a custom lift" maxlength="80"><div id="choices"></div><button class="wide primary" id="custom" hidden>Add custom exercise</button>');
+  $('browseMuscles').onclick=()=>{closeDialog();Guide.reset();show('guide');scrollTo(0,0)};
+  const names=new Map([...catalog,...Library.items].map(x=>[key(x.name),x.name]));
   for(const h of state.history)for(const e of h.exercises)if(!names.has(key(e.name)))names.set(key(e.name),e.name);
   const d=state.draft;
   function choose(name){
-    if(d.exercises.some((e,j)=>j!==i&&key(e.name)===key(name))){$('error').textContent='Already in this workout. Add a set to that exercise.';return}
-    if(i==null)d.exercises.push(lift(name));else d.exercises[i].name=name;
+    if(d.exercises.some((e,j)=>j!==i&&(key(e.name)===key(name)||Library.find(name)&&Library.find(name)===Library.find(e.name)))){$('error').textContent='Already in this workout. Add a set to that exercise.';return}
+    if(i==null)d.exercises.push(lift(name));else {
+      const ex=d.exercises[i],next=lift(name);
+      if(ex.sets[0].mode!==next.sets[0].mode){
+        if(ex.sets.some(s=>s.w||s.r!=null||s.warm)||ex.sets.length>1){$('error').textContent='These sets use different units. Add a separate exercise to keep your entries.';return}
+        d.exercises[i]=next
+      }else ex.name=name
+    }
     closeDialog();draw();$('lift'+(i??d.exercises.length-1)).focus();
   }
   function search(){
@@ -305,12 +322,12 @@ function draw(){
   $('save').textContent=state.edit==null?'Save workout':'Save changes';
   $('cards').innerHTML=d.exercises.map((e,i)=>`<article class="box">
   <div class="bar"><button class="lift" id="lift${i}" data-act="change">${esc(e.name)}</button>${d.exercises.length>1?'<button data-act="drop" class="link" aria-label="Remove exercise">×</button>':''}</div>
-  <small class="sub">${standard(e.name)?.db?'Use one dumbbell’s weight':'Include the bar when applicable'} · Tap a set number for warm-up</small>
-  <div class="row label"><span>#</span><span>Load (${d.unit})</span><span>Reps</span><span>Est. 1RM</span></div>
+  <small class="sub">${entryHint(e)} · Tap a set number for warm-up</small>
+  <div class="row label"><span>#</span><span>Load (${d.unit})</span><span>${quantity(e.sets[0])}</span><span>${e.sets[0].mode?"":"Est. 1RM"}</span></div>
   ${e.sets.map((s,j)=>`<div class="row" data-j="${j}">
     <button class="${s.warm?'warm':''}" data-act="warm" aria-pressed="${s.warm}" aria-label="Warm-up set ${j+1}">${s.warm?'W':j+1}</button>
-    <input aria-label="Weight set ${j+1}" type="number" data-field="w" step="any" min="0.000001" max="100000" inputmode="decimal" value="${s.w??''}" placeholder="–">
-    <input aria-label="Reps set ${j+1}" type="number" data-field="r" min="1" max="10000" inputmode="numeric" value="${s.r??''}" placeholder="–">
+    <input aria-label="Weight set ${j+1}" type="number" data-field="w" ${["time","reps"].includes(s.mode)?"disabled":""} step="any" min="0.000001" max="100000" inputmode="decimal" value="${s.w??''}" placeholder="–">
+    <input aria-label="${quantity(s)} set ${j+1}" type="number" data-field="r" min="1" max="10000" inputmode="numeric" value="${s.r??''}" placeholder="–">
     <b id="m${i}-${j}"></b><button class="remove" data-act="remove" aria-label="Remove set ${j+1}">×</button></div>`).join('')}
   <div class="line setactions"><button class="soft" data-act="add">＋ Add set</button><button data-act="repeat">Repeat last</button></div>
   <div class="result" id="r${i}"></div></article>`).join('');
@@ -326,12 +343,12 @@ function draw(){
       if(!act)return;
       if(act==='change')return picker(i);
       if(act==='drop')return ask('Remove exercise?',esc(e.name)+' and its sets will leave the draft.','Remove',()=>{d.exercises.splice(i,1);draw()});
-      if(act==='add')e.sets.push(blank());
+      if(act==='add')e.sets.push(blank(e.sets[0].mode));
       if(act==='repeat')e.sets.push({...e.sets.at(-1)});
-      if(act==='remove'){e.sets.splice(j,1);if(!e.sets.length)e.sets.push(blank())}
+      if(act==='remove'){e.sets.splice(j,1);if(!e.sets.length)e.sets.push(blank(e.sets[0]?.mode||Library.find(e.name)?.measure))}
       if(act==='warm')e.sets[j].warm=!e.sets[j].warm;
       draw();
-      if(act==='add')$('cards').children[i].querySelector('[data-j="'+(e.sets.length-1)+'"] input').focus();
+      if(act==='add')$('cards').children[i].querySelector('[data-j="'+(e.sets.length-1)+'"] input:enabled').focus();
     };
   });
   refresh();
@@ -352,6 +369,9 @@ function refresh(){
   const ranks=[];
   d.exercises.forEach((e,i)=>{
     e.sets.forEach((s,j)=>$('m'+i+'-'+j).textContent=fmt(setMax(s)));
+    if(e.sets[0].mode){
+      $('r'+i).innerHTML='<small>'+countLabel(e.sets.filter(validSet).length,'complete set')+' · Tracked without a max estimate</small>';return
+    }
     const est=validDate(d.date)?estimate(history,e.name,d.date,d.unit):{max:null,count:0,days:0};
     const r=rate(e.name,est.max,state.profile,d.unit);
     if(r&&!r.outside&&e.sets.some(s=>setMax(s)!=null))ranks.push(r.rank);
@@ -379,7 +399,7 @@ $('save').onclick=()=>{
   const d=state.draft;
   if(!validDate(d.date)||d.date>today())return toast('Choose a date up to today.');
   for(const inp of $('cards').querySelectorAll('input')){
-    if(!inp.value||!inp.checkValidity()){inp.focus();return toast('Enter a positive load and whole reps, or remove the row.')}
+    if(!inp.value||!inp.checkValidity()){inp.focus();return toast('Check the load and enter a whole number of reps, seconds or meters.')}
   }
   if(!validWorkout(d))return toast('Check the exercise and set values.');
   if(state.edit==null)state.history.unshift(d);else state.history[state.edit]=d;
@@ -393,7 +413,7 @@ function past(){
     const t=totals(h.exercises);
     return `<article class="box"><div class="bar"><h3>${pretty(h.date)}</h3><b>${fmt(t.volume)} ${h.unit}</b></div>
     <p>${countLabel(t.sets,'set')} · ${countLabel(t.reps,'rep')}</p>
-    ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>(s.warm?'W ':'')+fmt(s.w)+' × '+s.r).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
+    ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>setText(s)).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
     <div class="line"><button data-edit="${i}">Edit</button><button data-copy="${i}">Repeat</button><button class="link danger" data-delete="${i}">Delete</button></div></article>`;
   }).join('')||empty;
 }
@@ -424,6 +444,9 @@ function trends(){
   const name=sel.value,dates=[...new Set(h.filter(x=>x.exercises.some(e=>key(e.name)===key(name)&&e.sets.some(setMax))).map(x=>x.date))].sort();
   const values=dates.map(d=>({d,...estimate(h,name,d,u)})).filter(x=>x.max);
   const current=estimate(h,name,today(),u);
+  if(!values.length&&Library.find(name)?.measure){
+    $('results').innerHTML=Guide.performance(Library.find(name));return
+  }
   const previous=values.filter(v=>v.d<dates.at(-1)).at(-1);
   const change=previous&&current.max?100*(current.max/previous.max-1):null;
   const rows=names.map(n=>{const {max}=estimate(h,n,today(),u);return {n,max,r:rate(n,max,state.profile,u)}});
@@ -445,10 +468,10 @@ function download(name,content,type){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
 }
 function csv(){
-  const lines=['Date,Exercise,Unit,Set,Weight,Reps,Volume,Estimated 1RM,Warmup,Workout'];
+  const lines=['Date,Exercise,Unit,Set,Weight,Reps,Volume,Estimated 1RM,Warmup,Workout,Mode'];
   state.history.forEach((h,id)=>h.exercises.forEach(e=>e.sets.forEach((s,i)=>{
     const safe=e.name.replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""');
-    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,s.w*s.r,setMax(s)??'',+s.warm,id].join(','));
+    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,totals([{sets:[s]}]).volume,setMax(s)??'',+s.warm,id,s.mode||''].join(','));
   })));
   return lines.join('\r\n');
 }
@@ -456,7 +479,7 @@ function importCsv(text){
   const [head,...lines]=text.trim().split(/\r?\n/),groups=new Map();
   if(!head.startsWith('Date,Exercise,Unit,Set,Weight,Reps,'))throw Error('Use a Setbook CSV with the original header.');
   for(const line of lines){
-    const [date,name,unit,num,w,r,,,warm,id]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
+    const [date,name,unit,num,w,r,,,warm,id,measure]=line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);
     if(!name||!num||!['','0','1',undefined].includes(warm))throw Error('Invalid CSV row.');
     const n=name.replace(/^"|"$/g,'').replaceAll('""','"').trim();
     const k=[date,unit,id].join('|');
@@ -464,7 +487,7 @@ function importCsv(text){
     const g=groups.get(k);
     let e=g.exercises.find(e=>key(e.name)===key(n));
     if(!e){e={name:n,sets:[]};g.exercises.push(e)}
-    e.sets.push({w:+w,r:+r,warm:warm==='1'});
+    e.sets.push({w:+w,r:+r,warm:warm==='1',...(measure?{mode:measure}:{})});
   }
   return [...groups.values()];
 }
@@ -494,5 +517,5 @@ $('transfer').onclick=$('help').onclick=()=>{
     }catch(e){$('error').textContent='Could not import. Check the Setbook format and dates.'}
   }
 };
-startLogin();
-if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));
+Pins.init();startLogin();
+if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));
