@@ -39,9 +39,11 @@ function evaluation(name,device){
  }).join(''):note('At least three paired sessions are required. Mark genuine tested singles in the workout logger.'))
 }
 screens.lab=()=>{
- panel('Setbook Lab',box('Tools',select('tool','Calculator',['Joint torque','Resistance curves','Mechanical work','Mechanical power','Pulley ratio','1RM equations','Personal model errors']))+'<div id="labBody"></div>');
+ const ids=Customize.labIds.map((_,i)=>i).filter(i=>feature(Customize.labIds[i]));
+ if(!ids.length)return panel('Setbook Lab',note('Select a calculator to begin.')+act('layout','Customize Setbook'));
+ panel('Setbook Lab',box('Tools',select('tool','Calculator',['Joint torque','Resistance curves','Mechanical work','Mechanical power','Pulley ratio','1RM equations','Personal model errors'].filter((_,i)=>ids.includes(i))))+'<div id="labBody"></div>');
  function setup(){
- const k=$('tool').selectedIndex,force=num('force','Resistance',20,.0001)+select('forceU','Mass or force',['kg','lb','N','lbf']),length=select('lengthU','Distance unit',['m','cm','in','ft']),radius=num('radius','Segment length',.35,.0001),angle=num('angle','Segment angle °',-30,-360,360),dir=num('direction','Force direction °',-90,-360,360);
+ const k=ids[$('tool').selectedIndex],force=num('force','Resistance',20,.0001)+select('forceU','Mass or force',['kg','lb','N','lbf']),length=select('lengthU','Distance unit',['m','cm','in','ft']),radius=num('radius','Segment length',.35,.0001),angle=num('angle','Segment angle °',-30,-360,360),dir=num('direction','Force direction °',-90,-360,360);
  let form;
  if(k<2)form=(k?select('exampleCurve','Example',Object.keys(curveExamples)):'')+cols(force+radius+length+angle+dir+num('minA','From °',-80,-360,360)+num('maxA','Through °',55,-360,360))+'<input class="wide" id="scrub" aria-label="Segment angle" type="range" min="-80" max="55" value="-30">'+check('cable','Pull toward a fixed anchor',false)+'<div id="anchors" hidden>'+cols(num('ax','Anchor x',-.7,-500,500)+num('ay','Anchor y',-.9,-500,500))+'</div>';
  if(k===2||k===3)form=cols(force+num('displacement',k===3?'Vertical rise':'Displacement',.5,.0001)+length+(k===3?num('duration','Concentric seconds',1,.001):num('theta','Force to travel angle °',0,0,180)+num('nrep','Reps',8,1,10000,1)+num('nset','Sets',3,1,1000,1)));
@@ -80,4 +82,3 @@ screens.lab=()=>{
  }
  $('tool').onchange=setup;setup()
 };
-

@@ -8,7 +8,7 @@
 <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="icon-192.png">
-<title>Setbook • Strength log</title>
+<title>Setbook · Training & nutrition</title>
 <link rel="manifest" href="app.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
 <div class="entry box">
 <div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
 
-<div id="hello" hidden><section class="hero"><div class="label">Welcome to Setbook</div><strong>One place for training and meals.</strong><p>Log a lift, explore the muscle map or plan the week ahead.</p></section><button class="primary wide" id="begin">Get started</button><button class="link wide" id="existing">I already have an account</button><button class="wide" id="recover">Restore encrypted backup</button></div><div id="pinView" hidden>
+<div id="hello" hidden><div class="introArt" id="introArt"></div><h1>Training and meals, together.</h1><p>Log sets, track progress and plan your meals. Your data stays on this device.</p><button class="primary wide" id="begin">Get started</button><button class="link wide" id="existing">I already have an account</button><button class="wide" id="recover">Restore encrypted backup</button></div><div id="pinView" hidden>
 <h2 id="pinName"></h2><div id="dots" role="img"></div>
 <p role="status" id="pinFeedback"></p><fieldset id="pinPad" aria-label="PIN keypad"></fieldset>
 <div id="pinChoices" hidden></div>
@@ -32,27 +32,26 @@
 <label id="legacy" hidden><input type="checkbox" id="moveOld"> Move my existing local workouts and draft into this account and remove the old unprotected copy.</label>
 <label id="restoreLabel" hidden>Encrypted Setbook backup<input type="file" id="restoreFile" accept=".setbook"></label>
 <label class="rememberChoice"><input type="checkbox" id="remember" autocomplete="off" aria-describedby="rememberNote">Remember me on this device</label>
-<small id="rememberNote">Anyone using this browser can open your workouts until you sign out. This skips PIN entry.</small>
+<small id="rememberNote">Skips your PIN. Anyone using this browser can open your account until you sign out.</small>
 <p id="authError" role="alert"></p>
 <button class="primary wide" id="submitAuth">Sign in</button>
 </form><button id="selectPin" class="link wide" hidden>Use PIN</button><button class="link wide" id="chooseAccount" hidden>Switch Account</button>
 <button class="wide link" id="switchMode">Create account</button>
 <button class="wide link" id="restoreMode">Restore encrypted backup</button>
-<small>Accounts stay on this device. To switch devices, restore an encrypted backup. Use a unique passphrase. There’s no password reset.</small>
+<small>Accounts stay on this device. Use an encrypted backup to switch devices. There’s no password reset.</small>
 </div></div></section>
 <div id="workspace" hidden>
 <header><div class="wrap bar"><div class="logo"><svg viewBox="0 0 44 44" width="37" height="37" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#243bea"/><g transform="rotate(-35 22 22)" stroke="white" stroke-width="4" stroke-linecap="round"><path d="M6 22H38M12 13V31M32 13V31M7 18V26M37 18V26"/></g></svg>Setbook</div>
-<nav aria-label="Pages"><button data-tab="home"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 10l9-8 9 8v11h-6v-7H9v7H3z"/></svg>Home</button><button data-tab="log"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 8v8m4-11v14m10-14v14m4-11v8M7 12h10"/></svg>Workout</button><button data-tab="nutrition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v6q3 5 6 0V3M7 3v18M19 21V3q-5 4-4 10h4"/></svg>Nutrition</button><button data-tab="insights"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M3 19h18M4 14l6-6 4 4 6-8"/></svg>Progress</button><button data-tab="guide"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16 8l-3 6-6 3 3-6z"/></svg>Explore</button></nav>
-<div class="line user"><button aria-label="Profile" title="Profile" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2z"/></svg></button><button class="profile" id="profile">Set up profile</button><button id="security" aria-label="Security" title="Security"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM9 11l2 2 4-4"/></svg></button><button id="logout">Sign out</button></div></div></header>
+<nav aria-label="Pages"></nav>
+<div class="line user"><button aria-label="Profile" title="Profile" data-tab="settings"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2z"/></svg><span>Profile</span></button><button class="profile" id="profile">Set up profile</button><button id="security" aria-label="Security" title="Security"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.9"><path d="M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM9 11l2 2 4-4"/></svg></button><button id="logout">Sign out</button></div></div></header>
 <main class="wrap">
 <div id="warning" role="alert" hidden></div>
 <div id="toolsNav"></div><section id="panel" hidden></section><section id="log"><datalist id="bands"></datalist>
 <div class="bar title"><h1 id="heading">New workout</h1>
 <div class="line"><input type="date" aria-label="Workout date" id="date"><select id="unit" aria-label="Weight unit"><option>lb</option><option>kg</option></select></div></div>
 <div class="layout">
-<div><details class="box"><summary>Workout name & notes</summary><input id="sessionName" class="wide" placeholder="Workout name" aria-label="Workout name" maxlength="80"><textarea class="wide" id="sessionNotes" aria-label="Training notes" placeholder="Training notes" maxlength="1000"></textarea></details><div id="cards"></div>
-<button id="addLift" class="wide dash">＋ Add exercise</button>
-<div class="line actions"><button id="clear">Reset draft</button><button id="save" class="primary">Save workout</button></div></div>
+<div><details class="box naming"><summary>Workout name & notes</summary><input id="sessionName" class="wide" placeholder="Workout name" aria-label="Workout name" maxlength="80"><textarea class="wide" id="sessionNotes" aria-label="Training notes" placeholder="Training notes" maxlength="1000"></textarea></details><div id="cards"></div>
+<div class="line actions"><button id="addLift" class="dash">＋ Add exercise</button><button id="save" class="primary">Save workout</button></div><button id="clear" class="link wide">Reset draft</button></div>
 <aside><div id="stats"></div>
 <div class="box intro" id="pitch"><h3>Find your level</h3><p>Add age, bodyweight and a comparison group to compare your bench press, squat and deadlift with competitive lifters.</p><button id="setup">Set up profile →</button></div>
 <details class="box"><summary>How estimates work</summary>
@@ -78,5 +77,5 @@
 </main>
 <dialog id="modal"><div class="bar"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">×</button></div><div id="body"></div><p id="error" role="alert"></p></dialog>
 <div id="toast" role="status" hidden></div>
-</div><script src="vendor.js"></script><script src="standards.js"></script><script src="model.js"></script><script src="vault.js"></script><script src="moves.js"></script><script src="data.js"></script><script src="anatomy.js"></script><script src="qr.js"></script><script src="security.js"></script><script src="share.js"></script><script src="guide.js"></script><script src="engine.js"></script><script src="ui.js"></script><script src="templates.js"></script><script src="equipment.js"></script><script src="progress.js"></script><script src="calendar.js"></script><script src="lab.js"></script><script src="scan.js"></script><script src="food-model.js"></script><script src="nutrition.js"></script><script src="tutorial.js"></script><script src="app.js"></script>
+</div><script src="vendor.js"></script><script src="standards.js"></script><script src="model.js"></script><script src="vault.js"></script><script src="moves.js"></script><script src="data.js"></script><script src="anatomy.js"></script><script src="qr.js"></script><script src="security.js"></script><script src="share.js"></script><script src="guide.js"></script><script src="engine.js"></script><script src="ui.js"></script><script src="templates.js"></script><script src="equipment.js"></script><script src="progress.js"></script><script src="calendar.js"></script><script src="lab.js"></script><script src="scan.js"></script><script src="food-model.js"></script><script src="nutrition.js"></script><script src="tutorial.js"></script><script src="customize.js"></script><script src="app.js"></script>
 </body></html>

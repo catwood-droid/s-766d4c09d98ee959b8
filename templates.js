@@ -45,7 +45,7 @@ function editPlan(id,initial){
   if(id){Object.assign(template(id),t);commitView('templates')}else savePlans([t])
  });
  function read(){t.rows.forEach((r,i)=>Object.assign(r,{n:number('sets'+i),warm:number('warm'+i),lo:number('lo'+i),hi:number('hi'+i),load:$('wt'+i)&&val('wt'+i)?number('wt'+i):null,method:val('method'+i),alt:val('alt'+i),notes:val('note'+i),effort:val('eff'+i),pair:val('pair'+i)}))}
- function paint(){$('lines').innerHTML=t.rows.map(row).join('')}
+ function paint(){$('lines').innerHTML=t.rows.map(row).join('');t.rows.forEach((_,i)=>{for(const [key,on] of Object.entries({eff:Customize.config().effort!=='Off',pair:feature('supersets'),warm:feature('warm'),note:feature('exerciseNotes'),alt:feature('subs'),method:feature('progression')}))$(key+i).closest('label').hidden=!on})}
  function move(i,j){read();if(j>=0&&j<t.rows.length)t.rows.splice(j,0,t.rows.splice(i,1)[0]);paint()}
  let source;
  $('lines').ondragstart=ev=>{source=+ev.target.closest('[data-line]').dataset.line;ev.dataTransfer.setData('text/plain',String(source))};
@@ -65,7 +65,7 @@ function start(id){
  const exercises=t.rows.map(r=>{
  const e=lookup(r.name),ex=lift(r.name),last=sessions(ex.name,ex.device||'')[0],m=e?.measure;
  ex.pair=r.pair;ex.notes=r.notes||last?.ex.notes||'';ex.rule={sets:r.n,low:r.lo,high:r.hi,method:r.method};
- ex.target=[r.n+' × '+r.lo+'–'+r.hi+' '+quantity({mode:m}).toLowerCase(),r.effort,r.alt?'Alternative · '+r.alt:''].filter(Boolean).join(' · ');
+ ex.target=[r.n+' × '+r.lo+'–'+r.hi+' '+quantity({mode:m}).toLowerCase(),Customize.config().effort!=='Off'&&r.effort,feature('subs')&&r.alt?'Alternative · '+r.alt:''].filter(Boolean).join(' · ');
  ex.sets=Array.from({length:r.n+r.warm},(_,j)=>({...blank(m),warm:j<r.warm}));
  ex.plan=ex.sets.map((s,j)=>{const old=last?.sets[j-r.warm]||last?.sets.at(-1);return s.warm?{}:{w:r.load==null?old?.w:convert(r.load,t.unit,unit()),r:old?.r||r.lo,band:old?.band||''}});
  return ex
@@ -151,4 +151,3 @@ function importPlan(data=''){
  if(data){$('pastePlan').value=data;commands.readPlan()}
 }
 Object.assign(commands,{sharePlan,importPlan});
-

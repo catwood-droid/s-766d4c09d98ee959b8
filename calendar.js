@@ -1,6 +1,6 @@
 'use strict';
 function monthStep(d,n){const dt=new Date(d.slice(0,7)+'-01T12:00:00Z');dt.setUTCMonth(dt.getUTCMonth()+n);return dt.toISOString().slice(0,10)}
-function planned(d){return activeTemplates().filter(x=>x.days.includes(dow(d)))}
+function planned(d){if(typeof feature==='function'&&!feature('templates'))return [];return activeTemplates().filter(x=>x.days.includes(dow(d)))}
 function datesBetween(start,end){return Array.from({length:dayNumber(end)-dayNumber(start)+1},(_,i)=>shift(start,i))}
 function schedule(d){return planned(d).length||prefs().days?.includes(dow(d))}
 function consistency(start,end,history=state.history){
@@ -108,4 +108,3 @@ screens.reports=()=>{
  }
  $('kind').onchange=$('refDate').onchange=update;update()
 };
-

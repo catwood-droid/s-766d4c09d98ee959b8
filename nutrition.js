@@ -3,7 +3,10 @@ const Nutrition=(()=>{
 const F=Fuel,db=()=>state.nutrition??=F.initial(),food=x=>F.get(db(),x),total=rows=>F.total(db(),rows);
 let day,tab=0,serial=0,editing=null,rangeKey='30',graphKey=0,from,to;
 const actions=new Map();
-const b=(label,fn,cls='')=>button(esc(label),fn,cls);
+const nutrient=i=>feature(['kcal','protein','carbs','fat','fiber','sugar','sugar'][i]||(i===10?'sodium':'micro'));
+const kitchenAllowed=f=>!f.type||feature(f.type==='Meal'?'savedMeals':f.type==='Recipe'?'recipes':'customFood');
+const buttons={Price:'prices','Save meal':'savedMeals','New saved meal':'savedMeals','New recipe':'recipes','Custom food':'customFood','Create custom food':'customFood','Scan barcode':'scan','Look up barcode':'scan',Notes:'foodNotes','Copy yesterday':'copyFood','Generate groceries':'groceries',Plan:'planner',Goals:'foodGoals','What fits my macros?':'suggestFood','★ Favorite':'stars','☆ Favorite':'stars','★':'stars','☆':'stars'};
+const b=(label,fn,cls='')=>feature(buttons[label])?button(esc(label),fn,cls):'';
 function button(body,fn,cls){
  const id=++serial;actions.set(id,fn);
  return '<button type="button" class="'+cls+'" data-food="'+id+'">'+body+'</button>'
@@ -17,9 +20,9 @@ function prune(){
  const live=new Set(Array.from(document.querySelectorAll('[data-food]'),el=>+el.dataset.food));
  for(const id of actions.keys())if(!live.has(id))actions.delete(id)
 }
-const cash=t=>t.cost==null?'No price':'$'+t.cost.toFixed(2)+(t.missing?' partial':'');
+const cash=t=>!feature('prices')?'':t.cost==null?'No price':'$'+t.cost.toFixed(2)+(t.missing?' partial':'');
 const label=(t,i)=>t.v[i]==null?'—':(t.v[i]>0&&t.v[i]<0.05?'‹0.05':fmt(t.v[i]))+' '+F.unit(i)+(t.partial[i]?'*':'');
-const macros=t=>[0,1,2,3,4].map(i=>(i?F.names[i]+' ':'')+label(t,i)).join(' · ');
+const macros=t=>[0,1,2,3,4].filter(nutrient).map(i=>(i?F.names[i]+' ':'')+label(t,i)).join(' · ');
 const txt=(id,title,s='',req=false)=>field(id,title,s,'text','maxlength="140" '+(req?'required':''));
 const qty=(id,title,v,req=true)=>num(id,title,v??'',.000001,1000000,'any',req);
 const area=(id,title,s='')=>'<label>'+esc(title)+'<textarea id="'+id+'" rows="3" maxlength="2000">'+esc(s)+'</textarea></label>';
@@ -30,10 +33,10 @@ const help=(k)=>act('learn:'+k,'ⓘ','hint');
 const getDay=(d=day,plan=false,cat)=>db()[plan?'plan':'log'].filter(x=>x.d===d&&(cat==null||x.cat===cat));
 const at=(d,t=tab)=>{day=d;tab=t;goTab('nutrition')};
 const more=(n,c,d)=>Number.isFinite(n)&&n>0?fmt(n)+' '+c:d;
-const mini=t=>stats(Object.fromEntries([0,1,2,3,4].map(i=>[F.names[i],label(t,i)])));
+const mini=t=>stats(Object.fromEntries([0,1,2,3,4].filter(nutrient).map(i=>[F.names[i],label(t,i)])));
 function caution(t){return t.partial.some(Boolean)?note('— unavailable · * partial sum of reported amounts') :''}
 function breakdown(t){
- return details('All nutrients',F.names.map((n,i)=>line(n,'','<b>'+label(t,i)+'</b>')).join('')+caution(t))
+ return details('All nutrients',F.names.map((n,i)=>!nutrient(i)?'':line(n,'','<b>'+label(t,i)+'</b>')).join('')+caution(t))
 }
 function ensure(ok,message='Check your entries.'){if(!ok)throw Error(message)}
 function save(fn,after){
@@ -53,25 +56,44 @@ function toggle(f,after){
  save(()=>{remember(f);const n=db();n.stars=star(f)?n.stars.filter(k=>k!==f.key):[f.key,...n.stars]},after)
 }
 const portion=(f,u=f.units?.[0]?.[0]||f.base,q=u===f.base&&f.base!=='portion'?100:1)=>({id:f.id,u,q});
-function goalsBar(t,title='Consumed'){
- const n=db(),keys=[0,1,2,3,4,...n.pins];
- return '<section class="nDash"><div class="nTop"><div><small>'+title+'</small><strong>'+label(t,0)+'</strong></div>'+b('Goals',goals,'soft')+'</div><div class="nMeters">'+keys.map(i=>{
-  const v=t.v[i],g=n.goals[i],ratio=g&&v!=null?v/g:null;
-  return '<div><div class="nBetween"><b>'+F.names[i]+'</b><span>'+label(t,i)+(g?' / '+fmt(g):'')+'</span></div>'+(ratio!=null?'<div class="nMeter"><i style="width:'+Math.min(100,ratio*100)+'%"></i></div><small>'+fmt(ratio*100)+'% · '+fmt(Math.abs(g-v))+' '+F.unit(i)+(v>g?' over':' left')+(t.partial[i]?' · incomplete':'')+'</small>':'')+'</div>'
- }).join('')+'</div>'+(t.partial.some((x,i)=>x&&keys.includes(i))?caution(t):'')+'</section>'
+function mealNow(){
+ const hour=new Date().getHours();return hour<11?0:hour<15?1:hour<17?3:hour<21?2:3
+}
+function quickFood(scanOnly=false,homePage=false){
+ if(homePage)at(today(),0);
+ const ctx={cat:mealNow(),quick:true};if(scanOnly)scan(ctx);else pick(ctx)
+}
+function goalsBar(t,title='Consumed',miniMode=false,logged=true){
+ const n=db(),g=feature('foodGoals')&&n.goals[0],v=t.v[0],missing=v==null,keys=(miniMode?[1,2,3]:[1,2,3,4,...n.pins]).filter(nutrient);
+ const pct=g&&!missing?Math.round(100*v/g):null;
+ const status=missing?(logged?'Calories unavailable':'No food logged yet'):g?fmt(Math.abs(g-v))+' kcal '+(v>g?'over':'left')+(t.partial[0]?' · partial':''):title;
+ const dial=`<div class="energyDial"><svg viewBox="0 0 88 88" aria-hidden="true"><circle cx="44" cy="44" r="37" stroke="#e7eaf5"/><circle class="arc" cx="44" cy="44" r="37" pathLength="100" stroke="${pct>100?'#c96722':'#3c50eb'}" stroke-dasharray="${Math.min(100,pct||0)} 100" transform="rotate(-90 44 44)"/></svg>${pct==null?mark('plate'):'<b>'+fmt(pct)+'%</b>'}</div>`;
+ const head=`<div class="energyLine">${g&&feature('rings')?dial:'<i class="mealGlyph">'+mark('plate')+'</i>'}<div><small>${miniMode?'Nutrition today':title}</small><strong ${feature("kcal")?"":"hidden"}>${missing?'—':fmt(v)+(t.partial[0]?'*':'')} <em>${g?'/ '+fmt(g):''} kcal</em></strong>${feature("kcal")&&((g&&feature("remaining"))||missing)?'<small>'+status+'</small>':''}</div>${miniMode?b('Diary →',()=>at(today(),0),'link'):b('Goals',goals,'soft')}</div>`;
+ return '<div class="energy">'+head+'<div class="nutrientGrid">'+keys.map(i=>{
+   const v=t.v[i],g=feature('foodGoals')&&n.goals[i],ratio=g&&v!=null?v/g:null;
+   return `<div><small><i></i>${F.names[i]}</small><b>${label(t,i)}</b>${g?'<em> / '+fmt(g)+' '+F.unit(i)+'</em>':''}${ratio==null?'':'<div class="macroLine"><i style="width:'+Math.min(100,ratio*100)+'%"></i></div>'+(miniMode?'':'<small>'+fmt(100*ratio)+'% · '+fmt(Math.abs(g-v))+' '+F.unit(i)+(v>g?' over':' left')+'</small>')}</div>`
+ }).join('')+'</div>'+(t.partial[0]||keys.some(i=>t.partial[i])?caution(t):'')+'</div>'
+}
+function mealButtons(homePage){
+ return '<div class="mealBtns">'+button(mark('add')+'Log food',()=>quickFood(false,homePage),'withIcon primary')+(feature('scan')?button(mark('scan')+'Scan barcode',()=>quickFood(true,homePage) ,'withIcon'):'')+'</div>'
 }
 function home(){
- if(state.nutrition?.hide)return '';
- const rows=state.nutrition?getDay(today()):[];
- return box('Nutrition today',rows.length?note(macros(total(rows))):note('No foods logged yet.') , 'homeNutrition').replace('</section>',b('Open diary →',()=>at(today(),0),'soft')+'</section>')
+
+ const rows=state.nutrition?getDay(today()):[],t=total(rows);
+ return '<section class="box homeNutrition">'+goalsBar(t,'Consumed',true,rows.length)+mealButtons(true)+'</section>'
 }
 function render(){
- day??=today();const titles=['Diary','Meal Planner','Recipes','Grocery List','Insights'];
- panel('Nutrition','<div class="nTabs">'+titles.map((t,i)=>b(t,()=>at(day,i),i===tab?'primary':'')).join('')+'</div><div id="nPage"></div>',b('ⓘ Help',()=>Tutorial.open(6,true),'link'));
+ const options=[true,feature('planner'),feature('recipes')||feature('savedMeals'),feature('groceries'),feature('foodStats')&&F.names.some((_,i)=>nutrient(i))];
+ if(!options[tab])tab=0;
+  day??=today();const titles=['Diary','Meal Planner',feature('recipes')?'Recipes':'Meals','Grocery List','Insights'];
+ panel('Nutrition','<div class="nTabs">'+titles.map((t,i)=>!options[i]?'':b(t,()=>at(day,i),i===tab?'primary':'')).join('')+'</div><div id="nPage"></div>',b('ⓘ Help',()=>Tutorial.open(6,true),'link'));
  const root=$('nPage');
  root.innerHTML=(tab<2?'<div class="nDate">'+b('‹',()=>at(shift(day,-1)))+field('foodDay','Date',day,'date')+b('›',()=>at(shift(day,1)))+b('Today',()=>at(today()),'link')+'</div>':'')+[diary,planner,kitchen,shopping,insights][tab]();
  if($('foodDay'))$('foodDay').onchange=()=>{if(validDate(val('foodDay')))at(val('foodDay'))};
- if(tab===4)chart();prune()
+ if(tab===4)chart();prune();
+ const id=['nutrition','planner','recipes',null,'foodStats'][tab];
+ if(id&&document.querySelector('nav [data-tab="'+id+'"]')){for(const a of document.querySelectorAll('nav [data-tab]')){a.classList.toggle('active',a.dataset.tab===id);a.setAttribute('aria-current',a.dataset.tab===id?'page':'false')}}
+ if(Customize.config().startup==='last'&&id&&state.customization.last!==id){state.customization.last=id;persist()}
 }
 const mealName=x=>db().cats[x.cat];
 function addCat(){
@@ -80,22 +102,25 @@ function addCat(){
  },'Add category')
 }
 function diary(){
- const n=db(),rows=getDay(),t=total(rows),plan=F.pending(n,day,day);
- return '<div class="layout"><div>'+goalsBar(t)+
+ const n=db(),rows=getDay(),t=total(rows),plan=feature('planner')?F.pending(n,day,day):[];
+ const again=feature('recentFood')?F.recent(n,mealNow()).filter(x=>!food(x).archived&&!food(x).old&&kitchenAllowed(food(x))).slice(0,3):[];
+ const repeats=again.length?'<div class="repeats"><small>Repeat a serving · '+esc(n.cats[mealNow()])+'</small>'+again.map(x=>button('<span>'+esc(food(x).name)+'<small>'+fmt(x.q)+' '+esc(x.u)+'</small></span>＋',()=>put(food(x),{},x,mealNow(),day),'nRow')).join('')+'</div>':'';
+ return '<div class="layout"><div><section class="box nBalance">'+goalsBar(t,'Consumed',false,rows.length)+mealButtons(false)+repeats+'</section>'+
  (plan.length?box('Still planned',note(macros(total(plan)))+b('Review plan →',()=>at(day,1))):'')+
  n.cats.map((name,cat)=>{
   const a=rows.filter(r=>r.cat===cat),k=day+'-'+cat,info=total(a);
-  return '<section class="box nMeal">'+details(name+(a.length?'  ·  '+label(info,0):''),(a.length?a.map(x=>entry(x)).join('')+note(macros(info)+' · '+cash(info)):'')+
-  (n.notes[k]?note(n.notes[k]):'')+flex(b('＋ Add food',()=>pick({cat}),'soft')+b('Notes',()=>formBox(name,area('nNote','Meal notes',n.notes[k]),()=>save(()=>n.notes[k]=val('nNote'))))+
-  (a.length?b('Save meal',()=>build('Meal',null,a))+b('Copy',()=>copyRows(a,false)) :'')),true)+'</section>'
+  const body=(a.length?a.map(x=>entry(x)).join('')+(feature('mealTotals')?note(macros(info)+(feature('prices')&&info.cost!=null?' · '+cash(info):'')):''):'')+
+   (feature('foodNotes')&&n.notes[k]?note(n.notes[k]):'')+flex(b('Notes',()=>formBox(name,area('nNote','Meal notes',n.notes[k]),()=>save(()=>n.notes[k]=val('nNote'))))+
+    (a.length?b('Save meal',()=>build('Meal',null,a))+b('Copy',()=>copyRows(a,false)):'')); 
+  return '<section class="box nMeal">'+b('＋ Add food',()=>pick({cat}),'soft addHere')+details(name+(feature('mealTotals')&&feature('kcal')&&a.length?'  ·  '+label(info,0):''),body,!!(a.length||feature('foodNotes')&&n.notes[k]))+'</section>'
  }).join('')+'</div><div>'+
- box(n.done[day]?'Complete diary':rows.length?'Partially logged':'Unlogged day',flex((rows.length?b(n.done[day]?'Reopen day':'Mark day complete',()=>save(()=>n.done[day]=!n.done[day]),'primary'):'')+b('Copy yesterday',()=>copyRows(getDay(shift(day,-1)),false,day))+b('Add category',addCat)+b('Custom food',()=>custom()))+note('Only logged foods count. '+cash(t)))+
- box('Daily summary',mini(t)+breakdown(t)+flex(help('macro')+b('What fits my macros?',suggestions,'link')))+box('Shortcuts',flex(b('Meal planner',()=>at(day,1))+b('Scan barcode',()=>scan({cat:0}))+b('Custom foods',()=>at(day,2))))+'</div></div>'
+ box(n.done[day]?'Complete diary':rows.length?'Partially logged':'Unlogged day',flex((rows.length?b(n.done[day]?'Reopen day':'Mark day complete',()=>save(()=>n.done[day]=!n.done[day]),'primary'):'')+b('Copy yesterday',()=>copyRows(getDay(shift(day,-1)),false,day))+b('Add category',addCat)+b('Custom food',()=>custom()))+note('Only logged foods count.'+(feature('prices')&&t.cost!=null?' Estimated cost · '+cash(t):'')))+
+ box('Nutrient details',breakdown(t)+flex(help('macro')+b('What fits my macros?',suggestions,'link')))+'</div></div>'
 }
 function entry(x,plan=false){
  const f=food(x),rem=plan?F.remaining(db(),x):1;
  const status=plan?(x.status||(rem<1e-9?'Consumed':rem<1?'Partially consumed':'Planned')):'';
- return '<div class="nItem">'+button('<span>'+esc(f.name)+'<small>'+esc([status,fmt(x.q)+' '+x.u,f.brand,x.link?'From plan':''].filter(Boolean).join(' · '))+'</small></span><b>'+label(total([x]),0)+' ›</b>',()=>detail(f,{cat:x.cat,plan,edit:x},x),'nRow')+
+ return '<div class="nItem">'+button('<span>'+esc(f.name)+'<small>'+esc([status,fmt(x.q)+' '+x.u,f.brand,x.link&&feature('planner')?'From plan':''].filter(Boolean).join(' · '))+'</small></span><b>'+(feature('kcal')?label(total([x]),0):'')+' ›</b>',()=>detail(f,{cat:x.cat,plan,edit:x},x),'nRow')+
  (plan&&rem>1e-9?flex(b('Mark as Eaten',()=>detail(f,{cat:x.cat,eat:x},{...x,q:x.q*rem}),'soft')+b('Skip',()=>save(()=>x.status='Skipped'))+b('Replace',()=>pick({plan:true,cat:x.cat,replace:x}))):'')+
  (x.status?b('Restore to plan',()=>save(()=>delete x.status),'link'):'')+'</div>'
 }
@@ -113,14 +138,14 @@ function planner(){
  const n=db(),start=week(day,prefs().start),dates=datesBetween(start,shift(start,6)),weekRows=n.plan.filter(x=>dates.includes(x.d)&&!x.status);
  const t=total(getDay()),left=F.pending(n,day,day),all=total([...getDay(),...left]),rows=getDay(day,true);
  return '<div class="nWeek">'+dates.map((d,i)=>button(['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dow(d)]+'<b>'+Number(d.slice(-2))+'</b><small>'+getDay(d,true).length+' items</small>',()=>at(d),day===d?'primary':'')).join('')+'</div>'+
- '<div class="layout"><div>'+goalsBar(all,'Projected total')+box('Daily plan',stats({'Consumed':label(t,0),'Still planned':left.length?label(total(left),0):'None','Projected cost':cash(all)})+note('Still planned · '+(left.length?macros(total(left)):'No remaining portions.')))+
+ '<div class="layout"><div><section class="box nBalance">'+goalsBar(all,'Projected total',false,rows.length+getDay().length)+'</section>'+box('Daily plan',stats({'Consumed':feature('kcal')?label(t,0):null,'Still planned':!feature('kcal')?null:left.length?label(total(left),0):'None','Projected cost':cash(all)})+note('Still planned · '+(left.length?macros(total(left)):'No remaining portions.')))+
  n.cats.map((name,i)=>box(name,rows.filter(x=>x.cat===i).map(x=>entry(x,true)).join('')+b('＋ Plan food',()=>pick({cat:i,plan:true}),'soft'))).join('')+
  '</div><div>'+box('Weekly plan',note(pretty(start)+' – '+pretty(dates.at(-1)))+flex(b('Previous week',()=>at(shift(day,-7)))+b('Next week',()=>at(shift(day,7)))+b('Copy day',()=>copyRows(rows.filter(x=>!x.status),true))+b('Duplicate week',()=>copyRows(weekRows,true,weekRows.length?shift(weekRows.map(x=>x.d).sort()[0],7):start))+b('Save week',()=>{
   if(!weekRows.length)return toast('Plan a meal first.');
   formBox('Save this week',txt('weekName','Plan name','',true),()=>save(()=>n.weeks.push({name:val('weekName'),rows:structuredClone(weekRows)})))
  })+b('Generate groceries',()=>generate(start,dates.at(-1)),'primary'))+
  n.weeks.map(w=>line(w.name,w.rows.length+' items',flex(b('Use week',()=>copyRows(w.rows,true,shift(start,(dow(w.rows.map(x=>x.d).sort()[0])-dow(start)+7)%7)))+b('Delete',()=>confirmRemove(()=>n.weeks.splice(n.weeks.indexOf(w),1)))))).join(''))+
- box('This week',note(macros(total(weekRows))+' · '+cash(total(weekRows)))+dates.map(d=>line(pretty(d),weekRows.filter(r=>r.d===d).map(r=>food(r).name).join(', '))).join(''))+'</div></div>'
+ box('This week',note(macros(total(weekRows))+(feature('prices')?' · '+cash(total(weekRows)):''))+dates.map(d=>line(pretty(d),weekRows.filter(r=>r.d===d).map(r=>food(r).name).join(', '))).join(''))+'</div></div>'
 }
 
 
@@ -151,19 +176,20 @@ function previous(f,r){
 }
 let catalog;
 function pick(ctx,initial=''){
- const n=db(),recent=F.recent(n,ctx.cat).filter(x=>!food(x).archived&&!food(x).old),scope=['Recent','Favorites','All foods','Recipes','Saved meals'];
- let group=initial?2:0,limit=30,index,cats;
+ const n=db(),recent=!feature('recentFood')?[]:F.recent(n,ctx.cat).filter(x=>kitchenAllowed(food(x))&&!food(x).archived&&!food(x).old),scope=['Recent','Favorites','All foods','Recipes','Saved meals'];
+ let group=initial||!feature('recentFood')?2:0,limit=30,index,cats;
  modal(ctx.part?'Add ingredient':ctx.plan?'Plan a meal':'Add food',
- '<input type="search" id="findFood" class="wide" aria-label="Search foods" placeholder="Search foods, brands or barcode">'+flex(b('Scan barcode',()=>scan(ctx),'primary')+b('Custom food',()=>custom(null,ctx))+b('Search packaged',()=>external(ctx,val('findFood'))))+
+ (ctx.quick?select('quickMeal','Log to',n.cats.map((name,i)=>[String(i),name]),String(ctx.cat)):'')+'<input type="search" id="findFood" class="wide" aria-label="Search foods" placeholder="Search foods or brands">'+flex(b('Scan barcode',()=>scan(ctx),'soft')+b('Custom food',()=>custom(null,ctx))+b('Search packaged',()=>external(ctx,val('findFood'))))+
  '<div id="nFilters" class="gActions"></div><div id="catFilter"></div><div id="nMatches"></div>'+note('Packaged search sends only your query to Open Food Facts. Review the label before logging.'));
  const input=$('findFood'),out=$('nMatches');input.value=initial;
  const active=()=>out.isConnected;
+ if($('quickMeal'))$('quickMeal').onchange=()=>{ctx.cat=+val('quickMeal');pick(ctx,input.value)};
  function display(){
   if(!active())return;
   const q=F.words(input.value),filter=$('fdGroup')?.value||'',rows=[];
-  $('nFilters').innerHTML=scope.map((s,i)=>b(s,()=>{group=i;limit=30;display()},group===i?'soft':'link')).join('');
+  $('nFilters').innerHTML=scope.map((s,i)=>!feature(['recentFood','stars',null,'recipes','savedMeals'][i])?'':b(s,()=>{group=i;limit=30;display()},group===i?'soft':'link')).join('');
   if($('catFilter'))$('catFilter').hidden=group!==2;
-  let list=group===0?recent.map(food):stored().filter(f=>group===1?star(f):group===3?f.type==='Recipe':group===4?f.type==='Meal':true);
+  let list=group===0?recent.map(food):stored().filter(kitchenAllowed).filter(f=>group===1?star(f):group===3?f.type==='Recipe':group===4?f.type==='Meal':true);
   for(const f of list){
     if(ctx.part&&f.parts)continue;
     if(group===2&&filter&&f.cat!==cats?.[filter])continue;
@@ -182,7 +208,7 @@ function pick(ctx,initial=''){
   if(q.length)rows.sort((a,b)=>b.score-a.score);
   out.innerHTML=(group===0?'<h3>Recently consumed</h3>':'')+rows.slice(0,limit).map(({f,last,row})=>{
    const open=async()=>{const picked=f||await usda(row);if(active())detail(picked,ctx,last)};
-   const sub=last?[fmt(last.q)+' '+last.u,mealName(last),label(total([last]),0)].join(' · '):f?[f.type||f.src,f.brand].filter(Boolean).join(' · '):cats[row[2]]+' · USDA';
+   const sub=last?[fmt(last.q)+' '+last.u,mealName(last),feature('kcal')&&label(total([last]),0)].filter(Boolean).join(' · '):f?[f.type||f.src,f.brand].filter(Boolean).join(' · '):cats[row[2]]+' · USDA';
    return '<div class="nPick">'+button('<span>'+esc(f?.name||row[1])+'<small>'+esc(sub)+'</small></span>',open,'nRow')+
     (f&&(!ctx.part||!f.parts)?b('＋',()=>put(f,ctx,previous(f,last),ctx.cat,day),'soft'):b('›',open,'link'))+'</div>'
   }).join('')+(rows.length>limit?b('Show more',()=>{limit+=30;display()},'wide'):'')+
@@ -191,7 +217,7 @@ function pick(ctx,initial=''){
   prune()
  }
  let timer;
- input.oninput=()=>{group=input.value?2:0;limit=30;clearTimeout(timer);timer=setTimeout(display,135)};
+ input.oninput=()=>{group=input.value||!feature('recentFood')?2:0;limit=30;clearTimeout(timer);timer=setTimeout(display,135)};
  input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();display()}};
  display();
  function load(){
@@ -203,7 +229,7 @@ function pick(ctx,initial=''){
  }
  if(group===2)load();else{
   const previousInput=input.oninput;input.oninput=()=>{if(!index)load();previousInput()};
-  $('nFilters').addEventListener('click',()=>{if(!index)load()})
+  $('nFilters').addEventListener('click',()=>{if(!index&&group===2)load()})
  }
 }
 const endpoint='https://world.openfoodfacts.org';
@@ -349,7 +375,7 @@ function detail(f,ctx={},last){
  ()=>put(f,ctx,current(),ctx.part?0:+val('entryMeal'),ctx.part?day:val('entryDay')),main);
  function current(){return {id:f.id,food:f,u:val('portionUnit'),q:number('portionQty')}}
  function display(){
-  try{const r=current(),t=total([r]);$('nPreview').innerHTML=mini(t)+note(fmt(F.amount(f,r))+' '+f.base+' · '+cash(t))+caution(t)+breakdown(t)+costStats(t)}
+  try{const r=current(),t=total([r]);$('nPreview').innerHTML=mini(t)+note(fmt(F.amount(f,r))+' '+f.base+(feature('prices')?' · '+cash(t):''))+caution(t)+breakdown(t)+costStats(t)}
   catch{$('nPreview').textContent='Enter a positive amount.'}
  }
  
@@ -361,8 +387,8 @@ function price(f,after){
  ()=>save(()=>{remember(f);const q=number('priceQ'),u=val('priceU');db().prices[f.key]={price:number('price'),amount:F.amount(f,{u,q}),q,u,d:val('bought'),brand:val('brand'),store:val('store')}},after))
 }
 function costStats(t){
- if(t.cost==null)return '';
- const p=t.v[1],k=t.v[0],ratio=(n,x)=>n?'$'+(t.cost*x/n).toFixed(3):null;
+ if(t.cost==null||!feature('unitCost'))return '';
+ const p=feature('protein')&&t.v[1],k=feature('kcal')&&t.v[0],ratio=(n,x)=>n?'$'+(t.cost*x/n).toFixed(3):null;
  return details('Cost estimates'+(t.missing||t.partial[0]||t.partial[1]?' · partial':''),stats({'Cost per g protein':ratio(p,1),'Per 100 g protein':ratio(p,100),'Per 1,000 kcal':ratio(k,1000)}))
 }
 const storeVersion=(f,old)=>{
@@ -377,7 +403,7 @@ function custom(old,ctx=null,barcode='',copy=false){
  note('Enter nutrition for that exact amount. Leave unknown values empty.')+
  cols(txt('funit','Portion name (scoop, slice…)',unit?.[0])+qty('fweight','Weight or volume per portion',unit?.[1],false))+
  cols([0,1,2,3,4].map(input).join(''))+details('Other nutrients',cols(F.names.slice(5).map((_,i)=>input(i+5)).join('')))+
- txt('fcat','Grocery group',a.cat)+area('ingredients','Ingredients',a.ingredients)+txt('allergy','Allergens',a.allergy)+area('foodNotes','Notes',a.notes)+num('fprice','Optional price per label serving ($)','',0,1e6,'any',false),
+ txt('fcat','Grocery group',a.cat)+area('ingredients','Ingredients',a.ingredients)+txt('allergy','Allergens',a.allergy)+area('foodNotes','Notes',a.notes)+(feature('prices')?num('fprice','Optional price per label serving ($)','',0,1e6,'any',false):''),
  ()=>{
   const name=val('fname'),code=val('code'),ref=number('fref'),base=val('fbase'),u=val('funit'),size=number('fweight'),v=F.names.map((_,i)=>val('nut'+i)===''?null:number('nut'+i));
   ensure(name&&v.some(a=>a!==null),'Give the food a name and at least one nutritional value.');
@@ -385,10 +411,19 @@ function custom(old,ctx=null,barcode='',copy=false){
   ensure(!code||!stored().some(f=>f.type==='Custom'&&f.barcode===F.barcode(code)&&f!==old),'That product already has a custom entry.');
   ensure((!u&&!size)||(u&&size>0&&!Object.hasOwn(F.options({base}),u)),'Give the custom portion a distinct name and a measured size.');
   const f={id:idNew(),key:!copy&&a.key||idNew(),type:'Custom',src:'Custom',barcode:F.barcode(code),name,brand:val('fbrand'),base,ref,units:u?[[u,size]]:[],v,ingredients:val('ingredients'),cat:val('fcat'),allergy:val('allergy'),notes:val('foodNotes')};
-  save(()=>{storeVersion(f,copy?null:old);if(val('fprice'))db().prices[f.key]={price:number('fprice'),amount:ref,q:ref,u:base}},ctx?()=>detail(f,ctx,portion(f,base,ref)):null)
+  save(()=>{storeVersion(f,copy?null:old);if($('fprice')&&val('fprice'))db().prices[f.key]={price:number('fprice'),amount:ref,q:ref,u:base}},ctx?()=>detail(f,ctx,portion(f,base,ref)):null)
  })
 }
+function restoreDraft(){
+ const d=state.mealDraft;
+ if(!d||!['Recipe','Meal'].includes(d.type)||!Array.isArray(d.parts)||typeof d.name!=='string'||typeof d.notes!=='string')return;
+ try{
+  if(d.parts.some(x=>!x||!food(x)||!Number.isFinite(F.amount(food(x),x))))return;
+  editing={...d,old:d.old?db().foods[d.old.id]:undefined}
+ }catch{editing=null}
+}
 function build(type,old,parts=[],copy=false){
+ if(editing&&!confirm('Replace the unfinished recipe or meal? Open your existing draft from the diary to keep working on it.'))return;
  if(!old&&parts.length){
   const split=(x,scale=1)=>{const f=food(x);return f.parts?f.parts.flatMap(p=>split(p,scale*F.amount(f,x)/f.ref)):[{...x,q:x.q*scale}]};
   parts=parts.flatMap(x=>split(x))
@@ -401,9 +436,9 @@ function builder(){
   e.name=val('dish');e.notes=val('method');e.serves=rec?number('serves'):1;e.weight=rec?number('yieldG')||null:null
  }
  function preview(){
-  read();if(!(e.serves>0)||!e.parts.length){$('yieldPreview').innerHTML=note('Add ingredients and a serving count to calculate nutrition.');return}
+  read();state.mealDraft=e;persist();if(!(e.serves>0)||!e.parts.length){$('yieldPreview').innerHTML=note('Add ingredients and a serving count to calculate nutrition.');return}
   const f=F.recipe(db(),e),t=total(e.parts),s=total([{food:f,q:1,u:'serving'}]);
-  $('yieldPreview').innerHTML=box('Per serving',mini(s)+note('Serving '+cash(s)+' · Batch '+cash(t)+(e.weight?' · '+fmt(e.weight/e.serves)+' g per serving':''))+caution(s)+(e.weight?details('Per gram',mini(total([{food:f,q:1,u:'g'}]))+breakdown(total([{food:f,q:1,u:'g'}]))):'')+costStats(s))
+  $('yieldPreview').innerHTML=box('Per serving',mini(s)+note((feature('prices')?'Serving '+cash(s)+' · Batch '+cash(t):'')+(e.weight?' · '+fmt(e.weight/e.serves)+' g per serving':''))+caution(s)+(e.weight?details('Per gram',mini(total([{food:f,q:1,u:'g'}]))+breakdown(total([{food:f,q:1,u:'g'}]))):'')+costStats(s))
  }
  formBox(rec?'Recipe builder':'Saved meal',txt('dish',e.type+' name',e.name,true)+
  e.parts.map(x=>button('<span>'+esc(food(x).name)+'<small>'+esc(fmt(x.q)+' '+x.u)+'</small></span><b>Edit ›</b>',()=>{read();detail(food(x),{part:true,edit:x},x)},'nRow')).join('')+
@@ -412,20 +447,20 @@ function builder(){
  ()=>{
   read();ensure(e.name&&e.parts.length,'Add a name and ingredients.');
   const f=F.recipe(db(),{type:e.type,src:'My '+e.type.toLowerCase(),id:idNew(),key:e.old?.key||idNew(),name:e.name,serves:e.serves,weight:e.weight,notes:e.notes,parts:e.parts.map(x=>({id:x.id,q:x.q,u:x.u})) ,ingredients:e.parts.map(x=>food(x).name).join(', ')});
-  save(()=>{e.parts.forEach(x=>remember(food(x)));storeVersion(f,e.old);editing=null;tab=2},()=>toast('Saved to recipes'))
+  save(()=>{e.parts.forEach(x=>remember(food(x)));storeVersion(f,e.old);editing=null;delete state.mealDraft;tab=2},()=>toast('Saved to recipes'))
  },'Save '+e.type.toLowerCase());
  $('editor').oninput=preview;preview()
 }
 function kitchen(){
  const n=db(),showCard=f=>{
   const t=total([{food:f,q:f.parts?1:f.ref,u:f.parts?'serving':f.base}]);
-  return box(f.name,note([f.type,f.parts?'Per serving':f.ref+' '+f.base,cash(t)].join(' · '))+note(macros(t))+flex(
+  return box(f.name,note([f.type,f.parts?'Per serving':f.ref+' '+f.base,cash(t)].filter(Boolean).join(' · '))+note(macros(t))+flex(
     b('Log',()=>detail(f),'primary')+b('Plan',()=>detail(f,{plan:true}),'soft')+b(star(f)?'★':'☆',()=>toggle(f))+
     b('Edit',()=>f.parts?build(f.type,f):custom(f))+b('Duplicate',()=>f.parts?build(f.type,f,[],true):custom(f,null,'',true))+b('Price',()=>price(f))+
     b(f.type==='Meal'?'Delete':'Archive',()=>confirmRemove(()=>{f.archived=true;if(f.type==='Meal')f.deleted=true}),'danger')))
  };
- const items=stored().filter(f=>f.type),old=Object.values(n.foods).filter(f=>f.archived&&!f.deleted&&!f.old);
- return box('My kitchen',flex(b('New recipe',()=>build('Recipe'),'primary')+b('New saved meal',()=>build('Meal'))+b('Custom food',()=>custom())+(editing?b('Resume draft',builder):''))+note('Weigh ingredients in the preparation state you select. Enter the finished weight to log any portion in grams.'))+
+ const items=stored().filter(f=>f.type&&kitchenAllowed(f)),old=Object.values(n.foods).filter(kitchenAllowed).filter(f=>f.archived&&!f.deleted&&!f.old);
+ return box('My kitchen',flex(b('New recipe',()=>build('Recipe'),'primary')+b('New saved meal',()=>build('Meal'))+b('Custom food',()=>custom())+(editing&&kitchenAllowed(editing)?b('Resume draft',builder):''))+note('Weigh ingredients in the preparation state you select. Enter the finished weight to log any portion in grams.'))+
  cols(items.map(showCard).join(''))+(old.length?details('Archived',old.map(f=>line(f.name,'',b('Restore',()=>save(()=>delete f.archived)))).join('')):'')
 }
 function suggestions(){
@@ -509,7 +544,8 @@ function goals(){
  $('editor').oninput=update;update()
 }
 function insights(){
- return box('Nutrition history',cols(select('nPeriod','Period',[['7','7 days'],['30','30 days'],['90','90 days'],['180','6 months'],['365','1 year'],['custom','Custom']],rangeKey)+select('nMetric','Nutrient',F.names.map((n,i)=>[String(i),n]),String(graphKey)))+
+ if(!nutrient(graphKey))graphKey=F.names.findIndex((_,i)=>nutrient(i));
+  return box('Nutrition history',cols(select('nPeriod','Period',[['7','7 days'],['30','30 days'],['90','90 days'],['180','6 months'],['365','1 year'],['custom','Custom']],rangeKey)+select('nMetric','Nutrient',F.names.map((n,i)=>[String(i),n]).filter(([i])=>nutrient(+i)),String(graphKey)))+
  '<div id="bounds">'+cols(field('nStart','From',from||shift(today(),-29),'date')+field('nEnd','Through',to||today(),'date'))+'</div>')+'<div id="nAnalysis"></div>'
 }
 function chart(){
@@ -526,7 +562,7 @@ function chart(){
   const avg=a=>a.length?mean(a):null,average=(a,i)=>avg(a.filter(x=>x.t.v[i]!=null&&!x.t.partial[i]).map(x=>x.t.v[i]));
   const ratio=(a,i)=>{const k=average(a,i);return k==null?'—':fmt(k)+' '+F.unit(i)};
   const i=graphKey,points=days.filter(x=>x.t.v[i]!=null).map(x=>({date:x.d,v:x.t.v[i],done:x.done,partial:x.t.partial[i]}));
-  const training=new Set(state.history.map(h=>h.date)),train=full.filter(x=>training.has(x.d)),rest=full.filter(x=>!training.has(x.d));
+  const training=new Set(!feature('comparison')?[]:state.history.map(h=>h.date)),train=full.filter(x=>training.has(x.d)),rest=full.filter(x=>!training.has(x.d));
   const dist=key=>{const m=new Map();for(const r of rows)m.set(key(r),(m.get(key(r))||0)+1);return [...m].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>line(k,v+' entries')).join('')};
   const compare=()=>{
    const pair=(i,metric)=>{
@@ -537,16 +573,16 @@ function chart(){
    };
    return pair(1,d=>estimate(state.history,val('cmpLift'),d,unit()).max)+pair(2,d=>exposures(state.history,d,d,unit()).global.volume)
   };
-  const lifts=usage(state.history,today()).map(x=>x.name).filter(n=>lookup(n)?.capabilities.estimated1RM);
+  const lifts=!feature('comparison')?[]:usage(state.history,today()).map(x=>x.name).filter(n=>lookup(n)?.capabilities.estimated1RM);
   const costs=days.filter(x=>x.t.cost!=null);
-  root.innerHTML=cols(box('Logged-day averages',stats({'Days logged':dates.length+' / '+(dayNumber(end)-dayNumber(start)+1),'Complete':full.length,'Partial':dates.length-full.length,'Workout days':[...training].filter(d=>d>=start&&d<=end).length,'Training days logged':train.length+' complete','Avg cost':costs.length?'$'+avg(costs.map(x=>x.t.cost)).toFixed(2)+(tx.missing?' partial':''):null})+
-  [0,1,2,3,4,...(i>4?[i]:[])].map(k=>line(F.names[k],ratio(days,k)+(n.goals[k]&&average(days,k)!=null?' · '+fmt(100*average(days,k)/n.goals[k])+'% of goal':''))).join('')+note('Partial days are included. Averages exclude missing or incomplete nutrient values. Current goals and prices apply.')+breakdown(tx))+
+  root.innerHTML=cols(box('Logged-day averages',stats({'Days logged':dates.length+' / '+(dayNumber(end)-dayNumber(start)+1),'Complete':full.length,'Partial':dates.length-full.length,'Workout days':!feature('comparison')?null:[...training].filter(d=>d>=start&&d<=end).length,'Training days logged':!feature('comparison')?null:train.length+' complete','Avg cost':feature('prices')&&costs.length?'$'+avg(costs.map(x=>x.t.cost)).toFixed(2)+(tx.missing?' partial':''):null})+
+  [0,1,2,3,4,...(i>4?[i]:[])].filter(nutrient).map(k=>line(F.names[k],ratio(days,k)+(feature('foodGoals')&&n.goals[k]&&average(days,k)!=null?' · '+fmt(100*average(days,k)/n.goals[k])+'% of goal':''))).join('')+note('Partial days are included. Averages exclude missing or incomplete nutrient values. Current goals and prices apply.')+breakdown(tx))+
   box(F.names[i]+' · '+F.unit(i),'<div class="nPlot">'+graph(points,F.names[i])+'</div><div id="nPoint"></div>'+details('Daily entries',days.map(x=>line(pretty(x.d),label(x.t,i)+' · '+(x.done?'Complete':'Partial'))).join(''))))+
   cols(box('Meal distribution',n.cats.map((m,k)=>line(m,macros(total(rows.filter(r=>r.cat===k))))).join(''))+box('Most logged foods and meals',dist(x=>food(x).name)+details('Meal frequency',dist(mealName))))+
-  box('Training comparisons',note('Descriptive only. Training, recovery and diet can vary together without one causing the other.')+
-   (train.length>=3&&rest.length>=3?[train,rest].map((a,j)=>line((j?'Rest':'Training')+' · '+a.length+' complete days',[0,1,2,3,4].map(k=>F.names[k]+' '+ratio(a,k)).join(' · '))).join(''):note('Log at least three complete days of each type to compare averages.'))+
-   select('cmpLift','Strength exercise',lifts.length?lifts:['No rated sets'],'')+'<div id="nCompare"></div>');
-  $('cmpLift').onchange=()=>{$('nCompare').innerHTML=compare()};$('cmpLift').onchange();
+  (!feature('comparison')?'':box('Training comparisons',note('Descriptive only. Training, recovery and diet can vary together without one causing the other.')+
+   (train.length>=3&&rest.length>=3?[train,rest].map((a,j)=>line((j?'Rest':'Training')+' · '+a.length+' complete days',[0,1,2,3,4].filter(nutrient).map(k=>F.names[k]+' '+ratio(a,k)).join(' · '))).join(''):note('Log at least three complete days of each type to compare averages.'))+
+   select('cmpLift','Strength exercise',lifts.length?lifts:['No rated sets'],'')+'<div id="nCompare"></div>'));
+ if($('cmpLift')){  $('cmpLift').onchange=()=>{$('nCompare').innerHTML=compare()};$('cmpLift').onchange();}
   const plot=root.querySelector('.nPlot svg');
   if(plot&&points.length){
     const choose=p=>{$('nPoint').textContent=pretty(p.date)+' · '+fmt(p.v)+' '+F.unit(i)+(p.partial?'*':'')+(p.done?' · Complete':' · Partial')};
@@ -566,7 +602,11 @@ function sources(){
  '<a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener">Equation reference ↗</a>')
 }
 screens.nutrition=render;
-Object.assign(commands,{foodGoals:goals,foodSources:sources,foodInsights:()=>at(today(),4),diary:()=>at(today(),0)});
-return {home,stop,detect,open:at};
+Object.assign(commands,{quickFood:()=>quickFood(false,true),quickScan:()=>quickFood(true,true),foodGoals:goals,foodSources:sources,foodInsights:()=>at(today(),4),diary:()=>at(today(),0)});
+for(const [id,k] of Object.entries({planner:1,recipes:2,foodStats:4}))screens[id]=()=>{day=today();tab=k;render()};
+function summary(kind){
+ const list=kind==='plan'?F.pending(db(),today(),today()):db().list.filter(x=>!x.checked);
+ return box(kind==='plan'?'Today’s meal plan':'Grocery list',note(countLabel(list.length,'item')+' remaining')+list.slice(0,3).map(x=>note(x.id?food(x).name:x.name)).join('')+b(kind==='plan'?'View plan':'View list',()=>at(today(),kind==='plan'?1:3),'soft'))
+}
+return {home,stop,detect,open:at,summary,restoreDraft,hasDraft:()=>editing&&(editing.type==='Recipe'?'recipes':'savedMeals'),diary:()=>{tab=0;day=today()}};
 })();
-

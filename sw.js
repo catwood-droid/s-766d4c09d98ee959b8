@@ -1,9 +1,16 @@
 const prefix='setbook-'+self.registration.scope+'-';
-const cacheName=prefix+'v9.1';
-const files=['./','./index.html','./style.css','./model.js','./standards.js','./vendor.js','./vault.js','./data.js','./anatomy.js','./qr.js','./security.js','./share.js','./guide.js','./moves.js','./engine.js','./ui.js','./templates.js','./equipment.js','./progress.js','./calendar.js','./lab.js','./scan.js','./nutrition.js','./food-model.js','./tutorial.js','./barcode.js','./app.js','./app.webmanifest','./icon-192.png','./icon-512.png'];
+const cacheName=prefix+'v10.0';
+const files=['./','./index.html','./style.css','./model.js','./standards.js','./vendor.js','./vault.js','./data.js','./anatomy.js','./qr.js','./security.js','./share.js','./guide.js','./moves.js','./engine.js','./ui.js','./templates.js','./equipment.js','./progress.js','./calendar.js','./lab.js','./scan.js','./nutrition.js','./food-model.js','./tutorial.js','./barcode.js','./customize.js','./app.js','./app.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>c.addAll(files.map(path=>new Request(path,{cache:"reload"})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cacheName)await caches.delete(k);
+  const current=await caches.open(cacheName);
+  for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cacheName){
+    const old=await caches.open(k);
+    for(const req of await old.keys())if(/\/foods[0-4]?\.bin$/.test(req.url)&&!await current.match(req)){
+      const res=await old.match(req);if(res)await current.put(req,res)
+    }
+    await caches.delete(k)
+  }
   await self.clients.claim();
 })()));
 self.addEventListener('fetch',event=>{

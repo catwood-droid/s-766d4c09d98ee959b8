@@ -14,7 +14,7 @@ const Guide=(()=>{
  const facts=pairs=>'<dl>'+pairs.map(([a,b])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(b)+'</dd></div>').join('')+'</dl>';
  const choices=ids=>actions(ids.map(i=>btn('muscle:'+i,esc(label(i)),'soft')).join(''));
  const favs=()=>Array.isArray(state.favorites)?state.favorites:[];
- const favorite=e=>btn('fav:'+e.id,favs().includes(e.id)?'★':'☆','star','aria-pressed="'+favs().includes(e.id)+'" aria-label="Favorite '+esc(e.name)+'"');
+ const favorite=e=>!feature('favorites')?'':btn('fav:'+e.id,favs().includes(e.id)?'★':'☆','star','aria-pressed="'+favs().includes(e.id)+'" aria-label="Favorite '+esc(e.name)+'"');
  const deep=new Set('pn su inf tm sub ba ti rm rn ql mf pq sp vi hs gn gr so tp oi tv ip il ps ab pe dc'.split(' '));
  let current,stack=[];
  function reset(){stack=[];current={type:'home',view:'Front',zoom:1,q:'',group:''}}
@@ -23,7 +23,7 @@ const Guide=(()=>{
    current.scroll=scrollY;if($('filterBox'))current.expanded=$('filterBox').open;stack.push(current);current={type,id,q:'',filters:[],...extra};draw();scrollTo(0,0)
  }
  function back(){if(!stack.length)return;current=stack.pop();draw();scrollTo(0,current.scroll||0)}
- function refs(...keys){
+ function refs(...keys){if(!feature('science'))return '';
    return '<details class="sources"><summary>Research &amp; References</summary><p>Moderate indicates some direct training evidence. Limited means findings are preliminary or indirect. Biomechanical notes describe anatomy and force direction. A higher EMG signal alone cannot establish greater muscle growth.</p>'+
    [...new Set([...keys,'base','ns','acsm','rom','emg'])].map(k=>{const [title,year,url]=references[k];return '<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+esc(title)+' · '+year+' ↗</a>'}).join('')+'</details>'
  }
@@ -86,13 +86,13 @@ const Guide=(()=>{
      const targets=muscles.filter(m=>match(muscleText(m),q)),hits=items.filter(e=>match(e.search,q));
      return wrap(h('Muscles · '+targets.length)+choices(targets.map(m=>m.id))+h('Exercises · '+hits.length)+hits.map(row).join('')+(!targets.length&&!hits.length?'<p>Try a different muscle, exercise or piece of equipment.</p>':''))
    }
-   return '<div class="guideGrid">'+wrap('<div class="bar">'+actions(['Front','Back'].map(v=>btn('view:'+v,v,view===v?'primary':'','aria-pressed="'+(view===v)+'"')).join(''))+btn('reset','Reset','link')+'</div>'+
-   '<div class="mapArea"><div class="scrollMap"><div style="width:'+zoom*100+'%;height:'+zoom*100+'%">'+body(view,group,null,true)+'</div></div><div class="zoom">'+btn('plus','＋','','aria-label="Zoom in"')+btn('minus','−','','aria-label="Zoom out"')+'</div></div><div class="mapCaption" aria-live="polite">'+(g?esc(g.name)+' · '+g.ids.length+' areas':'Choose a region on the map')+'</div>','mapBox')+
+   return '<div class="guideGrid">'+(feature('map')?wrap('<div class="bar">'+actions(['Front','Back'].map(v=>btn('view:'+v,v,view===v?'primary':'','aria-pressed="'+(view===v)+'"')).join(''))+btn('reset','Reset','link')+'</div>'+
+   '<div class="mapArea"><div class="scrollMap"><div style="width:'+zoom*100+'%;height:'+zoom*100+'%">'+body(view,group,null,true)+'</div></div><div class="zoom">'+btn('plus','＋','','aria-label="Zoom in"')+btn('minus','−','','aria-label="Zoom out"')+'</div></div><div class="mapCaption" aria-live="polite">'+(g?esc(g.name)+' · '+g.ids.length+' areas':'Choose a region on the map')+'</div>','mapBox'):'')+
    '<div>'+(g?wrap(groupPanel(g)):'')+wrap(h('Muscle groups')+'<p>Explore '+muscles.length+' muscles, regions and functions.</p><div class="directory">'+groups.map(x=>btn('group:'+x.id,'<span>'+esc(x.name)+'<small>'+esc(x.subtitle)+'</small></span><b>'+(x.id===group?'−':'+')+'</b>',x.id===group?'soft':'','aria-expanded="'+(x.id===group)+'"')).join('')+'</div>')+'</div></div>'
  }
  function musclePage(m){
    const g=G[m.parent],list=related(m.id);
-   return '<div class="guideGrid"><div>'+wrap(hint(g.name+' / '+(deep.has(m.id)?'Deep or partly covered':'Anatomy'))+h(m.name,1)+'<p>'+esc(m.latin)+'</p><div class="spot">'+mini(m.id)+'<div><b>'+esc(m.location)+'</b><p>'+esc(m.action)+'</p><small>Blue shows the approximate surface region'+(deep.has(m.id)?' over this deeper structure':'')+'.</small></div></div>'+btn('list::'+m.id,'View Exercises · '+list.length,'primary wide')+facts([['Also helps',m.assist],['Joints & structures',m.joints]])+h('Related areas',3)+choices(g.ids.filter(k=>k!==m.id)))+'</div><div>'+
+   return '<div class="guideGrid"><div>'+wrap(hint(g.name+' / '+(deep.has(m.id)?'Deep or partly covered':'Anatomy'))+h(m.name,1)+(feature('latin')?'<p>'+esc(m.latin)+'</p>':'')+'<div class="spot">'+(feature('illustrations')?mini(m.id):'')+'<div><b>'+esc(m.location)+'</b><p>'+esc(m.action)+'</p><small>Blue shows the approximate surface region'+(deep.has(m.id)?' over this deeper structure':'')+'.</small></div></div>'+btn('list::'+m.id,'View Exercises · '+list.length,'primary wide')+facts([['Also helps',m.assist],['Joints & structures',m.joints]])+h('Related areas',3)+choices(g.ids.filter(k=>k!==m.id)))+'</div><div>'+
    wrap(h('Exercises')+'<p>Direct work first, followed by assisting or stabilizing roles.</p>'+list.slice(0,4).map(row).join('')+btn('list::'+m.id,'All exercises →','link'))+
    wrap(h('Training considerations',3)+'<p>'+esc(g.training)+'</p>'+h('Common misconception',3)+'<p>'+esc(g.myth)+'</p>'+refs(g.ref))+'</div></div>'
  }
@@ -111,11 +111,11 @@ const Guide=(()=>{
  }
  function listPage(){
    const {id,muscle,filters,only,q}=current;
-   return wrap(h(muscle?label(muscle):id?G[id].name:'Exercise library',1)+field(q)+actions(btn('only','★ Favorites',only?'soft':'','aria-pressed="'+!!only+'"')+btn('clear','Clear filters','link'))+
+   return wrap(h(muscle?label(muscle):id?G[id].name:'Exercise library',1)+field(q)+actions((!feature('favorites')?'':btn('only','★ Favorites',only?'soft':'','aria-pressed="'+!!only+'"'))+btn('clear','Clear filters','link'))+
    '<details '+(current.expanded?'open':'')+' id="filterBox"><summary>Filters · '+filters.length+'</summary><p>Choose any option within a row. Each selected row narrows the results.</p>'+
    filterGroups.map(([title,opts])=>hint(title)+actions(opts.map(x=>btn('filter:'+x,esc(x),filters.includes(x)?'primary':'','aria-pressed="'+filters.includes(x)+'"')).join(''))).join('')+'</details><div id="hits">'+results()+'</div>','gColumn')
  }
- function performance(e){
+ function performance(e){if(!feature('previous'))return '';
    const u=state.draft.unit,history=[];
    for(const x of state.history){
      const ex=x.exercises.filter(a=>find(a.name)===e&&(!machine(e)||(a.device||'')===apparatus(e)));
@@ -130,9 +130,9 @@ const Guide=(()=>{
    const points=new Map();
    for(const a of data)points.set(a.x.date,Math.max(points.get(a.x.date)||0,metric(a)));
    const y=[...points.values()],peak=y.reduce((a,b)=>Math.max(a,b),0);
-   const est=e.measure||machine(e)?null:estimate(history,e.name,today(),u).max;
+   const est=!feature('max')||e.measure||machine(e)?null:estimate(history,e.name,today(),u).max;
    const coords=y.map((v,i)=>[(y.length===1?200:10+i*380/(y.length-1)),95-84*v/peak]);
-   return wrap(hint('Your history')+h(e.name,3)+facts([['Last trained',pretty(recent.x.date)],['Last working set',working.length?showSet(last.s,last.x.unit):'Warm-ups only'],['Recorded sets',all.length],...(peak?[['Best '+(last.s.w&&e.measure!=='assist'?'load':unit),fmt(peak)+' '+unit]]:[]),...(est?[['90-day estimated 1RM',fmt(est)+' '+u]]:[])])+(peak?'<details open><summary>Daily best · '+unit+'</summary><svg viewBox="0 0 400 106" role="img" aria-label="Best by training day in '+unit+'"><path d="M0 30H400M0 65H400M0 100H400" stroke="#e0e7f6"/><polyline stroke="#243bea" stroke-width="3" fill="none" points="'+coords.join(' ')+'"/>'+coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#243bea"/>').join('')+'</svg><small>'+[...points].map(([d,v])=>pretty(d)+' · '+fmt(v)).join(' / ')+'</small></details>':''),'performance')
+   return wrap(hint('Your history')+h(e.name,3)+facts([['Last trained',pretty(recent.x.date)],['Last working set',working.length?showSet(last.s,last.x.unit):'Warm-ups only'],['Recorded sets',all.length],...(peak?[['Best '+(last.s.w&&e.measure!=='assist'?'load':unit),fmt(peak)+' '+unit]]:[]),...(est?[['90-day estimated 1RM',fmt(est)+' '+u]]:[])])+(feature('graphs')&&peak?'<details open><summary>Daily best · '+unit+'</summary><svg viewBox="0 0 400 106" role="img" aria-label="Best by training day in '+unit+'"><path d="M0 30H400M0 65H400M0 100H400" stroke="#e0e7f6"/><polyline stroke="#243bea" stroke-width="3" fill="none" points="'+coords.join(' ')+'"/>'+coords.map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="4" fill="#243bea"/>').join('')+'</svg><small>'+[...points].map(([d,v])=>pretty(d)+' · '+fmt(v)).join(' / ')+'</small></details>':''),'performance')
  }
  function exists(e){return state.draft.exercises.some(a=>find(a.name)===e)}
  function add(e){
@@ -144,14 +144,14 @@ const Guide=(()=>{
  }
  function exercisePage(e){
    const g=G[e.group];
-   const legend=[['Primary',e.primary],['Secondary',e.secondary],['Stabilizers',e.stable],['Other areas',[]]].map(([name,ids],i)=>
+   const legend=[['Primary',e.primary],['Secondary',e.secondary],['Stabilizers',e.stable],['Other areas',[]]].map(([name,ids],i)=>!feature([null,"secondary","stability"][i])?"":
      '<div class="role"><i style="background:'+colors[i]+'"></i><div><b>'+name+'</b><br>'+ids.map(k=>btn('muscle:'+k,esc(label(k)),'link')).join(' ')+(i===1&&!ids.length?'<small>No other major target listed</small>':'')+'</div></div>').join('');
    const [grade,note,ref]=e.evidence;
    return '<div class="guideGrid"><div>'+wrap('<div class="bar">'+hint(g.name+' / '+e.movement)+favorite(e)+'</div>'+h(e.name,1)+'<p>'+esc(e.tools.join(' · '))+' · '+e.difficulty+'</p>'+
-   (exists(e)?btn('workout','In workout · Open draft →','primary wide'):btn('add:'+e.id,'＋ Add to Workout','primary wide'))+mini(null,e)+'<div class="legend">'+legend+'</div><small>Colors show roles in approximate surface regions. Overlaps show the main role. Deep structures are listed by name. Colors do not measure activation.</small>')+performance(e)+'</div><div>'+
-   wrap(h('How to perform it')+'<ol>'+e.instructions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="tip">'+hint('Technique cue')+esc(e.cue)+'</div>'+facts([['Avoid',e.error],['Safety',e.safety],['Movement',e.kind+' · '+e.side+' · '+e.movement],['Joint action',e.action],...(e.aliases.length?[['Also called',e.aliases.join(', ')]]:[])]))+
-   wrap(h('Targeting & evidence',3)+'<p><b>'+grade+'</b> · '+esc(note)+'</p><p>'+esc(g.myth)+'</p>'+refs(ref,g.ref))+
-   wrap(h('Alternatives',3)+e.alternatives.map(id=>row(E[id])).join(''))+'</div></div>'
+   (exists(e)?btn('workout','In workout · Open draft →','primary wide'):btn('add:'+e.id,'＋ Add to Workout','primary wide'))+(feature('illustrations')?mini(null,e):'')+'<div class="legend">'+legend+'</div><small>Colors show roles in approximate surface regions. Overlaps show the main role. Deep structures are listed by name. Colors do not measure activation.</small>')+performance(e)+'</div><div>'+
+   (feature('instructions')?wrap(h('How to perform it')+'<ol>'+e.instructions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="tip">'+hint('Technique cue')+esc(e.cue)+'</div>'+facts([...(feature('mistakes')?[['Avoid',e.error]]:[]),['Safety',e.safety],['Movement',e.kind+' · '+e.side+' · '+e.movement],['Joint action',e.action],...(e.aliases.length?[['Also called',e.aliases.join(', ')]]:[])])):'')+
+   (feature('science')?wrap(h('Targeting & evidence',3)+'<p><b>'+grade+'</b> · '+esc(note)+'</p><p>'+esc(g.myth)+'</p>'+refs(ref,g.ref)):'')+
+   (feature('alternatives')?wrap(h('Alternatives',3)+e.alternatives.map(id=>row(E[id])).join('')):'')+'</div></div>'
  }
  function activity(){
    const end=dayNumber(today()),counts={},last={};
@@ -171,7 +171,7 @@ const Guide=(()=>{
    const root=$('guide'),c=current;
    let content='';
    if(c.type==='home'){
-     content='<div class="bar title">'+h('Muscle Guide',1)+actions(btn('list','Exercises · '+items.length,'primary')+btn('activity','Muscle activity'))+'</div>'+field(c.q)+'<div id="directory">'+directory()+'</div>'
+     content='<div class="bar title">'+h('Muscle Guide',1)+actions(btn('list','Exercises · '+items.length,'primary')+(feature('load')?btn('activity','Muscle activity'):''))+'</div>'+field(c.q)+'<div id="directory">'+directory()+'</div>'
    }else{
      const trail=c.type==='exercise'?G[E[c.id].group].name:c.type==='muscle'?G[M[c.id].parent].name:c.type==='activity'?'Activity':'Exercises';
      content=actions(btn('back','← Back')+btn('home','Muscle Guide','link')+'<small>/ '+esc(trail)+'</small>')+
@@ -222,4 +222,3 @@ const Guide=(()=>{
  }
  return {reset,draw,performance,body,browse:id=>go('list',G[id]?id:'',{muscle:M[id]?id:''}),open:id=>go('exercise',id)}
 })();
-

@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const countLabel=(n,noun)=>n+' '+noun+(n===1?'':'s');
-const fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:1});
+const fmt=n=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:Number(state?.customization?.current?.precision??1)});
 const today=()=>{const n=new Date();return new Date(+n-n.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 const blank=mode=>mode?{w:unladen(mode)?0:null,r:null,warm:false,mode}:{w:null,r:null,warm:false};
 const quantity=s=>lengthMode(s.mode)?'Meters':['time','hold'].includes(s.mode)?'Seconds':'Reps';
@@ -122,7 +122,7 @@ function chooseMode(next){
   mode=next;$('selectPin').hidden=true;$('chooseAccount').hidden=mode!=='login'||!Object.keys(localStorage).some(k=>k.startsWith(Vault.prefix));$('remember').checked=false;
   const create=mode==='new',restore=mode==='restore';
   $('welcome').textContent=create?'Create your account':restore?'Restore your workouts':'Welcome back';
-  $('intro').textContent=create?'Keep your profile, workout history and unfinished sets together.':restore?'Choose a backup and enter its original password. Pick an unused local username.':'Sign in to pick up your last workout.';
+  $('intro').textContent=create?'Track workouts and meals on this device.':restore?'Choose a backup and enter its original password. Pick an unused local username.':'Sign in to pick up where you left off.';
   $('password').value='';$('passwordAgain').value='';$('authError').textContent='';
   $('password').autocomplete=create?'new-password':'current-password';
   $('repeatLabel').hidden=!create;$('passwordAgain').required=create;
@@ -161,7 +161,7 @@ $('account').onsubmit=async ev=>{
       try{value=JSON.parse(Vault.open(payload,secret))}
       catch{return fail('Incorrect password or damaged backup. Try again.')}
     }
-    if(mode==='new'&&!move)value.onboarding={v:1,index:0};
+    if(mode==='new'&&!move){value.onboarding={v:1,index:0};Customize.init(value,true)}
     if(!accountValid(value))return fail('This account has an unsupported data format. Your original data is unchanged.');
     if(localStorage.getItem(id)!==raw)return fail('Account changed while signing in. Please try again.');
     const json=JSON.stringify(value),saved=raw||Vault.seal(json,secret,salt);
@@ -194,11 +194,11 @@ function receivePlan(){
 }
 window.addEventListener('hashchange',receivePlan);
 function openSession(active,value){
-  session=active;state=value;for(const x of state.custom||[])Library.addCustom(x);Pins.remember(active.name);
+  session=active;state=value;Customize.init(state);if(state.mealDraft)Nutrition.restoreDraft();Customize.appearanceFor(Customize.config());for(const x of state.custom||[])Library.addCustom(x);Pins.remember(active.name);
   if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
     JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
   $('account').reset();$('remember').checked=false;
-  $('gate').hidden=true;$('workspace').hidden=false;show('home');receivePlan();if(!$('modal').open)Tutorial.resume()
+  $('gate').hidden=true;$('workspace').hidden=false;show(Customize.startup());receivePlan();if(!$('modal').open)Tutorial.resume()
   window.scrollTo(0,0);
 }
 function lockPage(){
@@ -287,6 +287,7 @@ $('addLift').onclick=()=>picker(null);
 $('sessionNotes').oninput=()=>{state.draft.notes=$('sessionNotes').value;persist()};
 $('sessionName').oninput=()=>{state.draft.title=$('sessionName').value;persist()};
 function ratingHtml(name,max,u){
+  if(!feature('standards'))return '';
   if(!max)return '<small>Add a working set of 1–12 reps to estimate your max.</small>';
   const r=rate(name,max,state.profile,u);
   if(standard(name)?.lift==null)return '<small>Personal tracking · No competition comparison for this lift</small>';
@@ -301,17 +302,18 @@ function refresh(){
   const d=state.draft,history=state.history.filter((_,i)=>i!==state.edit).concat(d);
   const ranks=[];
   d.exercises.forEach((e,i)=>{
+    if(!feature('max'))return;
     e.sets.forEach((s,j)=>$('m'+i+'-'+j).textContent=s.mode?(validSet(s)?'✓':'—'):fmt(setMax(s)));
     if(e.sets[0].mode){
       $('r'+i).innerHTML='<small>'+countLabel(e.sets.filter(validSet).length,'complete set')+' · Tracked without a max estimate</small>';return
     }
     const est=validDate(d.date)?estimate(history.map(h=>({...h,exercises:h.exercises.filter(a=>(a.device||'')===(e.device||''))})),e.name,d.date,d.unit):{max:null,count:0,days:0};
-    const r=rate(e.name,est.max,state.profile,d.unit);
+    const r=feature('standards')&&rate(e.name,est.max,state.profile,d.unit);
     if(r&&!r.outside&&e.sets.some(s=>setMax(s)!=null))ranks.push(r.rank);
     $('r'+i).innerHTML=`<div class="bar"><div><small>90-day estimated 1RM <button type="button" data-do="learn:max" class="hint" aria-label="About estimates">ⓘ</button></small><strong>${fmt(est.max)} ${d.unit}</strong></div>
       <small>${countLabel(est.count,'set')} · ${countLabel(est.days,'day')}</small></div><div style="margin-top:12px">${ratingHtml(e.name,est.max,d.unit)}</div>`;
   });
-  $('stats').innerHTML=summary(d,ranks);
+  $('stats').innerHTML=feature('volume')?summary(d,ranks):'';
 }
 function summary(h,ranks){
   const t=totals(h.exercises);
@@ -336,7 +338,7 @@ $('save').onclick=()=>{
   }
   if(!validWorkout(d))return toast('Check the exercise and set values.');
   if(state.edit==null)state.history.unshift(d);else state.history[state.edit]=d;
-  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);if(!changed&&$('warning').hidden)showCelebration(records(state.history,unit(),state.profile).events);
+  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);if(!changed&&feature('celebrate')&&$('warning').hidden)showCelebration(records(state.history,unit(),state.profile).events);
 };
 
 const pretty=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
@@ -344,7 +346,7 @@ const empty='<div class="box"><h3>No saved workouts yet</h3><p>Save a workout or
 function past(){
   $('entries').innerHTML=state.history.map((h,i)=>({h,i})).sort((a,b)=>b.h.date.localeCompare(a.h.date)).map(({h,i})=>{
     const t=totals(h.exercises);
-    return `<article class="box"><div class="bar"><h3>${pretty(h.date)}</h3><b>${fmt(t.volume)} ${h.unit}</b></div>
+    return `<article class="box"><div class="bar"><h3>${pretty(h.date)}</h3>${feature('volume')?'<b>'+fmt(t.volume)+' '+h.unit+'</b>':''}</div>
     ${flex(act('detail:'+i,h.title||'Details')+act('fromHistory:'+i,'Save as template'))}<p>${countLabel(t.sets,'set')} · ${countLabel(t.reps,'rep')}</p>
     ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>esc(showSet(s))).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
     <div class="line"><button data-edit="${i}">Edit</button><button data-copy="${i}">Repeat</button><button class="link danger" data-delete="${i}">Delete</button></div></article>`;
@@ -428,5 +430,6 @@ $('transfer').onclick=$('help').onclick=()=>{
     }catch(e){$('error').textContent='Could not import. Check the Setbook format and dates.'}
   }
 };
+$('introArt').innerHTML=trainingArt('intro');
 Pins.init();startLogin();
 if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));

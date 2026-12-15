@@ -5,7 +5,7 @@ const best=a=>a.length?Math.max(...a):null,sd=a=>{const m=mean(a);return a.lengt
 const convert=(n,from,to)=>n==null?null:+(n*toLb(from)/toLb(to)).toFixed(6);
 const shift=(d,n)=>new Date((dayNumber(d)+n)*86400000).toISOString().slice(0,10);
 const dow=d=>new Date(d+'T12:00:00Z').getUTCDay(),week=(d,start=1)=>shift(d,-((dow(d)-start+7)%7));
-const prefs=()=>state.settings||{},gym=()=>state.gyms?.find(g=>g.id===state.activeGym);
+const prefs=()=>state.settings||{},gym=()=>typeof feature!=='undefined'&&!feature('gym')?null:state.gyms?.find(g=>g.id===state.activeGym);
 const machine=e=>e?.tools.some(t=>['Cable','Smith machine','Machine'].includes(t));
 const apparatus=e=>machine(e)?gym()?.name||'':'';
 const eq=(a,b)=>key(a)===key(b)||!!lookup(a)&&lookup(a)===lookup(b);
@@ -206,4 +206,3 @@ const Physics={
    return {MAE:mean(d.map(Math.abs)),RMSE:Math.sqrt(mean(d.map(x=>x*x))),bias:mean(d),MAPE:100*mean(d.map((x,i)=>Math.abs(x)/pairs[i][1]))}
  }
 };
-
