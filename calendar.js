@@ -99,6 +99,7 @@ screens.reports=()=>{
  function update(){
  const date=val('refDate'),k=val('kind');if(!validDate(date)||date>today())return;
  const a=formatReport(k,date);
+ if(!$('summaryReport').dataset.done){Usage.track('report_generated');$('summaryReport').dataset.done='1'}
  $('summaryReport').innerHTML='<div class="hero"><div class="label">Setbook · Share preview</div><strong>'+esc(a.title)+'</strong>'+a.summaries.map(note).join('')+'</div>'+flex(act('sendSummary','Share summary','primary')+act('imageSummary','PNG')+act('documentSummary','PDF')+act('dataSummary','CSV'))+note('Share and PNG include only the preview. PDF includes details. CSV contains the underlying sets. These exports are unencrypted.')+
  (k==='Annual'?box('Training year',heatmap(date.slice(0,4))):'')+box('Direct sets',bars(a.table))+box('Report details',a.details.map(note).join(''));
  commands.imageSummary=()=>reportCanvas(a.title,a.summaries).toBlob(b=>download('Setbook.png',b,'image/png'));

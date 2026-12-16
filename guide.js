@@ -140,7 +140,7 @@ const Guide=(()=>{
    const draft=state.draft.exercises;
    const original=state.edit===null&&JSON.stringify(draft)===JSON.stringify(fresh().exercises);
    if(original)draft[0]=lift(e.name);else draft.push(lift(e.name));
-   const saved=persist();draw();toast(saved?e.name+' added to your workout':'Added in memory. Back up this session.')
+   Usage.beginWorkout();const saved=persist();if(saved)Usage.track('exercise_added');draw();toast(saved?e.name+' added to your workout':'Added in memory. Back up this session.')
  }
  function exercisePage(e){
    const g=G[e.group];
@@ -199,7 +199,7 @@ const Guide=(()=>{
        draw();return
      }
      if(a==='view'){c.view=id;c.zoom=1;c.group=''}
-     if(a==='group'||a==='zone'){
+     if(a==='group'||a==='zone'){if(a==='zone')Usage.track('body_map_used');
        c.group=a==='group'&&c.group===id?'':id;
        if(a==='group'&&!(G[id].zone in Atlas[c.view]))c.view=c.view==='Front'?'Back':'Front'
      }

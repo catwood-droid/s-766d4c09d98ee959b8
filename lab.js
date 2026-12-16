@@ -38,10 +38,10 @@ function evaluation(name,device){
  return box(k,stats({'Mean absolute error':fmt(v.MAE),RMSE:fmt(v.RMSE),'Bias · predicted − actual':fmt(v.bias),'Mean absolute % error':fmt(v.MAPE)+'%'}))
  }).join(''):note('At least three paired sessions are required. Mark genuine tested singles in the workout logger.'))
 }
-screens.lab=()=>{
+function engineeringTools(){
  const ids=Customize.labIds.map((_,i)=>i).filter(i=>feature(Customize.labIds[i]));
  if(!ids.length)return panel('Setbook Lab',note('Select a calculator to begin.')+act('layout','Customize Setbook'));
- panel('Setbook Lab',box('Tools',select('tool','Calculator',['Joint torque','Resistance curves','Mechanical work','Mechanical power','Pulley ratio','1RM equations','Personal model errors'].filter((_,i)=>ids.includes(i))))+'<div id="labBody"></div>');
+ panel('Engineering tools',box('Tools',select('tool','Calculator',['Joint torque','Resistance curves','Mechanical work','Mechanical power','Pulley ratio','1RM equations','Personal model errors'].filter((_,i)=>ids.includes(i))))+'<div id="labBody"></div>',feature('mechanics')?act('tab:lab','← Exercises','soft'):'');
  function setup(){
  const k=ids[$('tool').selectedIndex],force=num('force','Resistance',20,.0001)+select('forceU','Mass or force',['kg','lb','N','lbf']),length=select('lengthU','Distance unit',['m','cm','in','ft']),radius=num('radius','Segment length',.35,.0001),angle=num('angle','Segment angle °',-30,-360,360),dir=num('direction','Force direction °',-90,-360,360);
  let form;

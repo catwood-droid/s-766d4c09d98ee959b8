@@ -13,7 +13,7 @@ const topics={
 };
 const lessons=[
  ['Welcome to Setbook','Choose your layout, then try a few examples. Your profile is always in the top corner.','Explore navigation'],
- ['Your account stays here','Sign in with the name and password you created. The shield opens optional PIN access. Clearing browser data, deleting the app or changing devices can lose local records. Save an encrypted backup first.','Show backup steps'],
+ ['Your account stays here','Sign in with the name and password you created. Use Security for a PIN. Usage analytics are optional. Profile lets you change your choice. Clearing browser data, deleting the app or changing devices can lose local records. Save an encrypted backup first.','Show backup steps'],
  ['Make it yours','Choose as many interests as you like. These settings can be changed later in Profile.','Personal setup'],
  ['Log a workout','Start Workout, search for a lift, then enter weight and reps. Stars save favorites. Recent lifts show the previous weight and reps. Tap the star to favorite a lift. Add another exercise or save the session.','Start demo workout'],
  ['Understand strength','An estimated 1RM uses eligible work sets. Compare past performances in Progress. The trophy room shows personal bests and the three competition lifts have strength tiers.','See example trend'],
@@ -24,7 +24,9 @@ const lessons=[
  ['You’re all set','Profile → Backup, import & export → Save encrypted backup. Keep the file and your password safe. On another device choose Restore encrypted backup with an unused local username. Devices do not sync automatically.','Review backup steps'],
  ['Share Setbook','Open Profile → Share Setbook. Share the public QR link. For routines use Templates → Share, then review the data before sending.','See sharing options'],
  ['Scan a food barcode','From Add food tap Scan barcode. Choose Start camera and center the bars. You can also upload an image or type digits. Check the label and confirm the quantity.','Try simulated scan'],
- ['Generate a grocery list','In Grocery List choose Generate from plan. Select your dates and remaining servings. Recipes expand into their ingredients. Check items off or edit quantities.','See a sample list']
+ ['Generate a grocery list','In Grocery List choose Generate from plan. Select your dates and remaining servings. Recipes expand into their ingredients. Check items off or edit quantities.','See a sample list'],
+ ['Explore Setbook Lab','Search a lift, enter a set or open an existing one. Drag the movement slider to see how the load changes. The path is illustrative.','Try a dumbbell curl'],
+ ['Customize Setbook','Use Profile → Customize Setbook to search for features, edit tabs and save a named layout. Use Edit dashboard on Home to rearrange cards.','Try the controls']
 ];
 const interests=['Strength training','Muscle growth','General fitness','Workout tracking','Nutrition tracking','Meal preparation','Training and nutrition'];
 let step=0,solo=false,automatic=false,phase=0;
@@ -52,21 +54,21 @@ function remember(done=false,skip=false){
  }
  return true
 }
-function open(i=0,single=false,auto=false){step=+i;solo=single;automatic=auto;phase=0;paint()}
-const relevant=i=>feature(({3:'work',4:'max',5:'guide',6:'nutrition',7:'planner',8:'graphs',11:'scan',12:'groceries'})[i]);
-const sequence=()=>Array.from({length:10},(_,i)=>i).filter(relevant);
+function open(i=0,single=false,auto=false){step=+i;solo=single;automatic=auto;phase=0;if(!single){if(!auto)Usage.track('tutorial_replayed');if(!step)Usage.track('tutorial_started')}paint()}
+const relevant=i=>feature(({3:'work',4:'max',5:'guide',6:'nutrition',7:'planner',8:'graphs',11:'scan',12:'groceries',13:'mechanics'})[i]);
+const sequence=()=>[0,2,1,3,4,5,6,7,13,9].filter(relevant);
 let selection;
 function paint(){
  if(!solo&&step===2){
   selection=displayMode();
-  modal('How would you like to use Setbook?',Customize.cards(selection)+note('You can change your experience anytime in Profile → Customize Setbook.')+flex(act('tourBack','Back')+act('tourNext','Next','primary')+act('tourSkip','Skip tutorial','link')));
-  for(const b of $('body').querySelectorAll('[data-preset]'))b.onclick=()=>{selection=b.dataset.preset;for(const a of $('body').querySelectorAll('[data-preset]'))a.setAttribute('aria-pressed',a===b)};
+  modal('How would you like to use Setbook?',Customize.cards(selection)+'<div id="optDiary" '+(selection==='Standard'?'':'hidden')+'>'+check('addDiary','Include nutrition tracking',false)+'</div>'+note('You can change your experience anytime in Profile → Customize Setbook.')+flex(act('tourBack','Back')+act('tourNext','Next','primary')+act('tourSkip','Skip tutorial','link')));
+  for(const b of $('body').querySelectorAll('[data-preset]'))b.onclick=()=>{selection=b.dataset.preset;$('optDiary').hidden=selection!=='Standard';for(const a of $('body').querySelectorAll('[data-preset]'))a.setAttribute('aria-pressed',a===b)};
   $('modal').scrollTop=0;return
  }
  const [name,desc,action]=lessons[step];
  modal(name,'<div class="tour">'+(solo?'':'<div class="nBetween"><b>Setbook</b><small>Step '+(sequence().indexOf(step)+1)+' of '+sequence().length+'</small></div><progress max="'+sequence().length+'" value="'+(sequence().indexOf(step)+1)+'"></progress>')+note(desc)+
  (step===2?preferences():'<div class="demo" id="sandbox">'+act('demo',action,'soft')+'</div>')+
- flex((step&&!solo?act('tourBack','Back'):'')+(step!==9||solo?act('tourNext',solo?'Finish':'Next','primary'):act('tourDone:log','Start a workout','primary')+act('tourDone:diary','Log my first meal')+act('tourDone:guide','Explore Setbook')+act('tourDone:home','Finish'))+(solo?'':act('tourSkip','Skip tutorial','link')))+'</div>');
+ flex((step&&!solo?act('tourBack','Back'):'')+(step!==9||solo?act('tourNext',solo?'Finish':'Next','primary'):act('tourDone:log','Start a workout','primary')+(feature('nutrition')?act('tourDone:diary','Log my first meal'):'')+(feature('guide')?act('tourDone:guide','Explore Setbook'):'')+act('tourDone:home','Finish'))+(solo?'':act('tourSkip','Skip tutorial','link')))+'</div>');
  if(solo&&step===2&&!feature('nutrition')){for(const id of ['foodPref','choice4','choice5','choice6'])$(id)?.closest('label').setAttribute('hidden','')}
  $('modal').scrollTop=0
 }
@@ -85,8 +87,14 @@ function demo(){
  [note('App link · No account data. Template code · Exercise targets with optional weights.')],[],
  [check('tryRice','Rice · dry · 200 g',false)+check('tryChicken','Chicken · raw · 450 g',false)]
  ];
+ demoRows[13]=[cols(num('tryMass','Dumbbell (kg)',10,1,100)+num('tryCount','Reps',8,1,100,1))+next('Analyze example')];
+ demoRows[14]=[check('exampleLayout','Show a training calendar',true)+note('Practice only. Use Profile to save your choices.')];
  demoRows[11]=demoRows[6];const rows=demoRows[step];let html=rows[phase%rows.length];
  if((step===6||step===11)&&$('tryGram'))html=note('Example breakfast · '+fmt(Math.max(0,number('tryGram')||0)*150/40)+' kcal. The sample was not saved.');
+ if(step===13&&$('tryMass')){
+  const sample=Mechanics.run(db.dumbbell_curl,clamp(number('tryMass')||10,1,100),Math.round(clamp(number('tryCount')||8,1,100)),'kg');
+  html=stats({'Peak external moment':fmt(sample.peak.tau)+' N·m','Positive work':fmt(sample.set)+' J'})+note('Reference curl · assumed 34 cm lever')+next('Try again')
+ }
  if(step===3&&$('tryW'))html=note('Sample · '+fmt(number('tryW'))+' lb × '+fmt(number('tryR')))+html;
  $('sandbox').innerHTML='<small>Practice only</small>'+html;phase++;
  if($('tryLift'))$('tryLift').oninput=()=>{
@@ -94,19 +102,23 @@ function demo(){
   $('tryResults').innerHTML=matches.map(e=>next('★ '+e.name)).join('')||note('Try bench, curl or row.')
  }
 }
-function done(t){if(!remember(true))return;closeDialog();if(t==='diary')Nutrition.open(today(),0);else goTab(t||page)}
-function menu(){modal('Help & Tutorials',act('tour','Complete Setbook walkthrough','primary wide')+sections([3,4,5,6,11,7,12,8,10,1,9].filter(relevant).map(i=>['lesson:'+i,lessons[i][0],i===7?'Recipes, saved meals and planning':'Interactive tutorial']))+flex((feature('planner')?act('lesson:7','How to plan meals'):'')+act('lesson:9','Back up and restore'))+Object.keys(topics).map(k=>act('learn:'+k,'ⓘ '+topics[k][0],'link')).join(''))}
+function done(t){if(!remember(true))return;if(!solo){Usage.track('tutorial_step_completed',sequence().length);Usage.track('tutorial_completed')}closeDialog();if(t==='diary')Nutrition.open(today(),0);else goTab(t||page)}
+function menu(){modal('Help & Tutorials',act('tour','Complete Setbook walkthrough','primary wide')+sections([3,4,5,6,11,7,12,13,14,8,10,1,9].filter(relevant).map(i=>['lesson:'+i,lessons[i][0],i===7?'Recipes, saved meals and planning':'Interactive tutorial']))+flex(act('privacy','Analytics & privacy')+(feature('planner')?act('lesson:7','How to plan meals'):'')+act('lesson:9','Back up and restore'))+Object.keys(topics).map(k=>act('learn:'+k,'ⓘ '+topics[k][0],'link')).join(''))}
 Object.assign(commands,{helpMenu:menu,tour:()=>open(),lesson:i=>open(i,true),tutorialSettings:()=>open(2,true),demo,
- tourNext(){if(step===2){
+ tourNext(){if(!solo)Usage.track('tutorial_step_completed',sequence().indexOf(step)+1);if(step===2){
    if(solo){if(!saveSettings())return}
    else{
     if(selection!==displayMode())Customize.setup(selection);
+    if(selection==='Standard'&&$('addDiary').checked){
+      const c=Customize.config();c.features.nutrition=true;c.mode='Custom';c.dashboard.splice(1,0,'food');c.nav.splice(2,0,'nutrition');c.nav=c.nav.slice(0,5)
+    }
+    Usage.track('preset_selected',displayMode());persist();
     show('home');
-    if(selection==='Custom'){if(!remember(true))return;closeDialog();Customize.edit();return}
+    if(selection==='Custom'){if(automatic){state.onboarding={v:1,index:1};persist()}closeDialog();Customize.edit();const resumeAfter=()=>{if($('modal').open)return;$('modal').removeEventListener('close',resumeAfter);if(session)open(1,false,automatic)};$('modal').addEventListener('close',resumeAfter);return}
    }
-  }if(solo)return done();step=sequence().find(i=>i>step)??9;phase=0;if(remember())paint()},
- tourBack(){step=sequence().filter(i=>i<step).at(-1)??0;phase=0;remember();paint()},tourDone:done,tourSkip(){if(remember(false,true)){closeDialog();show(page)}},
+  }if(solo)return done();step=sequence()[sequence().indexOf(step)+1]??9;phase=0;if(remember())paint()},
+ tourBack(){step=sequence()[sequence().indexOf(step)-1]??0;phase=0;remember();paint()},tourDone:done,tourSkip(){if(remember(false,true)){Usage.track('tutorial_skipped');closeDialog();show(page)}},
  learn(k){if($('modal').open){const root=$('body');$('learnMore')?.remove();root.insertAdjacentHTML('afterbegin','<div class="offer box" id="learnMore">'+note(topics[k][1])+'</div>');$('modal').scrollTop=0}else modal(topics[k][0],note(topics[k][1]))}
 });
-return {welcome,open,resume(){const p=state.onboarding;if(p?.v===1&&!p.completed&&!p.skipped&&Number.isInteger(p.index)&&p.index>=0&&p.index<10)open(p.index,false,true)}}
+return {welcome,open,resume(){const p=state.onboarding;if(p?.v===1&&!p.completed&&!p.skipped&&Number.isInteger(p.index)&&p.index>=0&&(p.index<10||p.index===13))open(relevant(p.index)?p.index:9,false,true)}}
 })();

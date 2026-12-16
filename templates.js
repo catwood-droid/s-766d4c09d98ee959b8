@@ -25,7 +25,7 @@ screens.templates=()=>{
  flex((x.archived?'':act('start:'+x.id,'Start','primary'))+act('editPlan:'+x.id,'Edit')+act('copyPlan:'+x.id,'Duplicate')+act('archive:'+x.id,x.archived?'Restore':'Archive')+act('sharePlan:'+x.id,'Share')+(x.group&&!x.archived?act('sharePlan:split:'+x.id,'Share split'):'')+act('deletePlan:'+x.id,'Delete','danger')))).join('');
  panel('Templates & splits',box('Your training week',note('Assign days to plan a split. Starting a routine leaves its prescriptions separate from your actual sets.')+flex(act('editPlan','New routine','primary')+act('draftPlan','Use draft')+act('importPlan','Scan or Import Workout')+(activeTemplates().length?act('sharePlan:week','Share active week'):'')))+cols(cards)+box('Editable examples',Object.keys(programs).map((name,i)=>{const x=example(i);return sections([['example:'+i,name,x.map(a=>a.name).join(' · ')+(x.every(t=>t.rows.every(r=>available(lookup(r.name))))?'':' · Check equipment')]])}).join('')))
 };
-function savePlans(plans){(state.templates??=[]).push(...plans);commitView('templates')}
+function savePlans(plans){(state.templates??=[]).push(...plans);commitView('templates');if($('warning').hidden)Usage.track('template_created')}
 function editPlan(id,initial){
  const t=structuredClone(initial||template(id)||{id:idNew(),name:'',unit:unit(),days:[],rows:[]});
  const opts=names().sort();
@@ -70,7 +70,7 @@ function start(id){
  ex.plan=ex.sets.map((s,j)=>{const old=last?.sets[j-r.warm]||last?.sets.at(-1);return s.warm?{}:{w:r.load==null?old?.w:convert(r.load,t.unit,unit()),r:old?.r||r.lo,band:old?.band||''}});
  return ex
  });
- state.draft={date:today(),unit:unit(),title:t.name,exercises};state.edit=null;goTab('log')
+ state.draft={date:today(),unit:unit(),title:t.name,exercises};state.edit=null;Usage.beginWorkout();goTab('log');if($('warning').hidden)Usage.track('template_used')
  }
  if(emptyDraft()&&!state.draft.notes&&!state.draft.title)apply();else ask('Replace unfinished workout?','This will replace the current draft. Your saved history will stay intact.','Replace draft',apply)
 }
@@ -103,7 +103,7 @@ function decodePlans(str){
 }
 function sharePlan(id,member){
  const ts=id==='week'?activeTemplates():id==='split'?activeTemplates().filter(t=>t.group===template(member).group):[template(id)];
- modal('Share routine',note('Review names, training days, targets and substitutions below. Private notes, accounts and results stay here.')+check('includeLoads','Include prescribed weights',false)+'<div id="sharePreview"></div><canvas id="routineQR" aria-label="Routine QR code"></canvas><textarea id="shareData" class="wide" readonly rows="3"></textarea>'+flex(act('copyPlanData','Copy text')+act('filePlan','Download file')+act('nativePlan','Share','primary')));
+ Usage.track('template_share_initiated');modal('Share routine',note('Review names, training days, targets and substitutions below. Private notes, accounts and results stay here.')+check('includeLoads','Include prescribed weights',false)+'<div id="sharePreview"></div><canvas id="routineQR" aria-label="Routine QR code"></canvas><textarea id="shareData" class="wide" readonly rows="3"></textarea>'+flex(act('copyPlanData','Copy text')+act('filePlan','Download file')+act('nativePlan','Share','primary')));
  function paint(){
   const text=encodePlans(ts,$('includeLoads').checked),link=PUBLIC_APP+'#plan='+text,c=$('routineQR');
   $('shareData').value=text;$('sharePreview').innerHTML=preview(ts,$('includeLoads').checked);c.hidden=true;

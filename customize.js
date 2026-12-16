@@ -37,6 +37,7 @@ previous:st|Previous performance|Show the last session above each exercise.
 weights:st|Previous weight hints|Use the last load as a placeholder.
 reps:st|Previous rep hints|Use the previous count as a placeholder.
 notes:t|Workout notes|Give the session a name and notes.
+setNotes|Individual set notes|Add a short note below each set.
 exerciseNotes:t|Exercise notes|Write cues for individual lifts.
 warm:t|Warm-up sets|Tap set numbers to mark warm-ups.
 warmPlan:t|Warm-up suggestions|Prepare ramp-up sets for a lift.|warm
@@ -60,6 +61,8 @@ standards:t|Strength standards|Compare strength tiers using your profile.|max
 ratios:t|Relative strength|Show the estimated bodyweight ratio in graphs.|max graphs
 totals|Powerlifting totals|Combine the three competition lifts.|standards
 dots|DOTS score|Adjust totals for bodyweight.|totals
+historical:t|Historical maximum|Show the highest rolling estimate.|max graphs
+forecast:t|Strength forecasting|Project milestones in the Goals section.|goals
 trend|Growth statistics|See regression, moving averages and variability.|graphs max
 plateau|Plateau detection|Look for repeated loads without progress.|trend
 `);
@@ -86,6 +89,10 @@ alternatives:t|Exercise alternatives|Show related exercises below the guide.
 `);
 const labIds=['torque','curve','workCalc','powerCalc','pulley','models','errors'];
 group('Setbook Lab','lab',`
+mechanics|Exercise mechanics|Analyze a lift from the library, workout or history.
+motion|Movement illustrations|Show the interactive reference path.|mechanics
+comparisonLab|Exercise comparisons|Overlay up to three compatible models.|mechanics
+mathLab|Advanced equations|See the calculations and numerical inputs.|mechanics
 torque|Joint torque|Explore moments around a joint.
 curve|Resistance curves|Plot resistance over motion.
 workCalc|Mechanical work|Calculate work from load and distance.
@@ -157,6 +164,7 @@ function clean(raw){
  for(const [key,a] of Object.entries({...appearance,effort:['Off','RPE','RIR'],startup:[...Object.keys(destinations),'last','draft']}))if(a.includes(raw?.[key]))cfg[key]=raw[key];
  for(const key of flags)cfg[key]=raw?.[key]===true;
  for(const k of [...Object.keys(lists),'pinned','collapsed'])if(Array.isArray(raw?.[k]))cfg[k]=[...new Set(raw[k].filter(x=>typeof x==='string'&&Object.hasOwn(lists[k]||widgets,x)))].slice(0,k==='nav'?5:k==='shortcuts'?6:50);
+ if(raw?.features?.lab===true&&raw.features.mechanics===undefined)for(const id of ['mechanics','motion','comparisonLab','mathLab'])cfg.features[id]=true;
  if(!cfg.nav.length)cfg.nav=['home','settings'];
  return cfg
 }
@@ -171,15 +179,16 @@ function init(value,fresh=false){
   current.dashboard=['hero',...(!value.nutrition?.hide?['food']:[]),'week','recent','short'];
   current=clean(current)
  }
- value.customization={version:1,current,last:typeof old?.last==='string'&&Object.hasOwn(destinations,old.last)?old.last:'home',
+ value.customization={version:2,current,last:typeof old?.last==='string'&&Object.hasOwn(destinations,old.last)?old.last:'home',
  custom:old?.custom?clean(old.custom):null,saved:Array.isArray(old?.saved)?old.saved.filter(x=>typeof x?.name==='string'&&x.name.trim()&&x.config).map(x=>({name:x.name.slice(0,48),config:clean(x.config)})):[]}
 }
 const config=()=>state?.customization?.current||fallback,fallback=preset('Advanced');
 const enabled=id=>allowed(config(),id);
 const route={...Object.fromEntries(Object.entries(destinations).map(([k,v])=>[k,v[1]])),trends:'graphs',goals:'goals',load:'load',records:'records',reports:'reports',power:'standards'};
-const gates={importPlan:'templates',plates:'plates',replace:'subs',custom:'customLift',info:'info',browse:'guide',warm:'warmPlan',gym:'gym',preferences:'work',foodGoals:'foodGoals',foodInsights:'foodStats',foodSources:'nutrition',fromHistory:'templates',profile:'work',add:'work',recommend:'guide',start:'templates',day:'calendar',diary:'nutrition',quickFood:'nutrition',quickScan:'scan',tutorialSettings:'work'};
+const gates={analyze:'mechanics',labTools:'lab',importPlan:'templates',plates:'plates',replace:'subs',custom:'customLift',info:'info',browse:'guide',warm:'warmPlan',gym:'gym',preferences:'work',foodGoals:'foodGoals',foodInsights:'foodStats',foodSources:'nutrition',fromHistory:'templates',profile:'work',add:'work',recommend:'guide',start:'templates',day:'calendar',diary:'nutrition',quickFood:'nutrition',quickScan:'scan',tutorialSettings:'work'};
 function command(key){
  const [a,b]=key.split(':');
+ if(session?.demo&&['export','security','analyticsNo','analyticsYes'].includes(a))return false;
  if(a==='tab')return enabled(route[b]);
  if(a==='options')return ['exerciseNotes','sides','gym','supersets','progression'].some(enabled);
  if(a==='learn')return enabled(({effort:'work',volume:'volume',max:'max',standards:'standards',recovery:'load',macro:'nutrition',recipe:'recipes',maintenance:'foodGoals',raw:'nutrition'})[b]);
@@ -222,6 +231,7 @@ function choose(book,m){
 }
 const ctrl=(key,label,extra='')=>`<button type="button" data-cmd="${key}" ${extra}>${label}</button>`;
 function edit(start=''){
+ Usage.track('customization_opened');let resetApplied=false;
  const saved=state.customization;
  let book=structuredClone(saved),undo,layoutName='',query='',focus=start,c=book.current,units=unit(),imperial=state.nutrition?.imperial||false;
  modal(start==='dashboard'?'Edit dashboard':'Customize Setbook','<div id="customizer"></div>');
@@ -323,17 +333,20 @@ function edit(start=''){
    if(imperial!==!!state.nutrition?.imperial)(state.nutrition??=Fuel.initial()).imperial=imperial;
    if(units!==unit())changeUnit(units);
    if(!persist()){state=JSON.parse(before);$('error').textContent='Changes were not saved. Check storage or other open tabs.';return}
+   if(saved.current.mode!==c.mode)Usage.track('preset_selected',c.mode);
+   for(const [event,keys] of [['dashboard_edited',['dashboard','pinned','collapsed','shortcuts']],['navigation_customized',['nav','startup','resume']]])if(keys.some(k=>JSON.stringify(saved.current[k])!==JSON.stringify(c[k])))Usage.track(event);
+   if(resetApplied)Usage.track('settings_restored');
    Guide.reset();appearanceFor(c);closeDialog();show(page);toast('Layout saved');return
   }
   if(op==='up'||op==='down'){const j=index+(op==='up'?-1:1);move(k,index,j);el.querySelector('[data-cmd="'+op+':'+k+':'+j+'"]')?.focus();return}
   if(op==='remove'){c[k].splice(index,1);dirty()}
   if(op==='add'){c[k].push(val('add'+k));dirty()}
   if(['pinned','collapsed'].includes(op)){c[op]=c[op].includes(k)?c[op].filter(x=>x!==k):[...c[op],k];dirty()}
-  if(op==='undo'){book=undo;undo=null}
+  if(op==='undo'){resetApplied=false;book=undo;undo=null}
   if(op==='reset'){
    if(!confirmChange('Restore '+b.textContent.replace(/^Restore /,'')+'?'))return;
    undo=structuredClone(book);
-   const base=preset(c.base);
+   resetApplied=true;const base=preset(c.base);
    if(k==='all'||k==='preset')choose(book,k==='all'?'Standard':c.base);
    else{
     const keys=k==='look'?[...Object.keys(appearance),...flags.filter(k=>k!=='resume')]:k==='dashboard'?[k,'pinned','collapsed']:k==='nav'?[k,'startup','resume']:[k];

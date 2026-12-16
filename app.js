@@ -1,4 +1,13 @@
 'use strict';
+// Content blockers may remove the entire optional analytics module.
+const Usage=globalThis.SetbookUsage||(()=>{
+ const noop=()=>{};
+ commands.privacy=()=>modal('Privacy & analytics',note('Analytics unavailable. No usage information is being sent. Records stay in this browser. Optional packaged searches contact Open Food Facts.'));
+ return {normalize(x,via){
+   if(!x.reporting||typeof x.reporting!=='object'||x.reporting.version!==1)x.reporting={version:1,cohort:via==='new'?'new':via==='restore'?'restored':'existing',counted:false,choice:null};
+   if(via==='restore')x.reporting.choice=null
+ },landing:noop,attach:noop,track:noop,screen:noop,stop:noop,beginWorkout:noop}
+})();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const countLabel=(n,noun)=>n+' '+noun+(n===1?'':'s');
@@ -37,6 +46,7 @@ function accountValid(x){
 }
 function persist(){
   if(!session)return false;
+  if(session.demo){$('saveStatus').textContent='Demo · temporary changes';return true}
   try{
     const json=JSON.stringify(state);
     if(localStorage.getItem(session.id)!==session.raw){
@@ -162,6 +172,10 @@ $('account').onsubmit=async ev=>{
       catch{return fail('Incorrect password or damaged backup. Try again.')}
     }
     if(mode==='new'&&!move){value.onboarding={v:1,index:0};Customize.init(value,true)}
+    const priorJson=raw?JSON.stringify(value):null;
+    const via=mode==='restore'?'restore':mode==='new'&&!move?'new':'password';
+    Usage.normalize(value,via);
+    
     if(!accountValid(value))return fail('This account has an unsupported data format. Your original data is unchanged.');
     if(localStorage.getItem(id)!==raw)return fail('Account changed while signing in. Please try again.');
     const json=JSON.stringify(value),saved=raw||Vault.seal(json,secret,salt);
@@ -179,7 +193,7 @@ $('account').onsubmit=async ev=>{
       catch{Remember.clear();deviceError=true}
     }else if(Remember.read())Remember.clear();
     await Pins.verified(id,salt,mode);
-    openSession({id,name,key:secret,salt,raw:saved,json,remembered},value);
+    openSession({id,name,key:secret,salt,raw:saved,json:priorJson??json,remembered},value,via);
     if(deviceError)toast('Signed in. This browser could not remember you.');
   }catch{
     fail('Could not open the account. Check browser storage and your backup file.');
@@ -189,28 +203,32 @@ $('account').onsubmit=async ev=>{
   }
 };
 function receivePlan(){
-  if(!session)return;
+  if(!session||session.demo)return;
   if(location.hash.startsWith('#plan=')){const text=location.hash.slice(6);history.replaceState(null,'',location.pathname+location.search);importPlan(text)}
 }
 window.addEventListener('hashchange',receivePlan);
-function openSession(active,value){
+function openSession(active,value,via='pin'){
+  if(!value.reporting||via==='pin'||via==='remembered')Usage.normalize(value,via);
   session=active;state=value;Customize.init(state);if(state.mealDraft)Nutrition.restoreDraft();Customize.appearanceFor(Customize.config());for(const x of state.custom||[])Library.addCustom(x);Pins.remember(active.name);
   if(state.edit===null&&state.draft.date!==today()&&state.draft.exercises.length===1&&
     JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises))state.draft.date=today();
   $('account').reset();$('remember').checked=false;
-  $('gate').hidden=true;$('workspace').hidden=false;show(Customize.startup());receivePlan();if(!$('modal').open)Tutorial.resume()
+  $('gate').hidden=true;$('workspace').hidden=false;persist();Usage.attach(via);show(Customize.startup());receivePlan();if(!$('modal').open)Tutorial.resume()
   window.scrollTo(0,0);
 }
-function lockPage(){
+function lockPage(explicit=false){
   if(!session)return;
   session.key.fill(0);session=null;state=null;
-  $('workspace').hidden=true;location.reload()
+  $('workspace').hidden=true;
+  const finish=()=>{Usage.stop();location.reload()};
+  if(explicit)setTimeout(finish,100);else finish()
 }
 $('logout').onclick=()=>{
+  if(session?.demo)return Guest.exit();
   const lock=()=>{
     try{if(session.remembered&&Remember.read()===session.remembered)Remember.clear()}
     catch{warn('Could not remove saved access. Check site storage before leaving.');return}
-    lockPage()
+    Usage.track('logout');lockPage(true)
   };
   if(persist())lock();else ask('Sign out without saving?','Back up first to avoid losing unsaved changes.','Discard changes',lock)
 };
@@ -236,7 +254,7 @@ async function startLogin(){
         if(!payload||payload.salt!==salt||Remember.read()!==raw)throw Error('Expired');
         const json=Vault.open(payload,secret),value=JSON.parse(json);
         if(!accountValid(value))throw Error('Invalid data');
-        openSession({id,name,key:secret,salt,raw:saved,json,remembered:raw},value);
+        openSession({id,name,key:secret,salt,raw:saved,json,remembered:raw},value,'remembered');
         return;
       }catch{
         if(Remember.read()===raw)Remember.clear();
@@ -247,7 +265,7 @@ async function startLogin(){
     }
     let exists=false;
     for(let i=0;i<localStorage.length;i++)if(localStorage.key(i).startsWith(Vault.prefix))exists=true;
-    chooseMode(exists?'login':'new');if(!exists&&!hasLegacy())Tutorial.welcome();if(exists)await Pins.start();
+    chooseMode(exists?'login':'new');if(!exists&&!hasLegacy())Tutorial.welcome();if(exists)await Pins.start();if(!session)Usage.landing();
     if(raw)$('authError').textContent='Saved access is unavailable. Sign in with your password.';
     if(!window.isSecureContext||!window.crypto?.subtle||!('indexedDB' in window)){
       $('remember').disabled=true;
@@ -337,8 +355,10 @@ $('save').onclick=()=>{
     if(!inp.checkValidity()){inp.focus();return toast('Check the load and enter a whole number of reps, seconds or meters.')}
   }
   if(!validWorkout(d))return toast('Check the exercise and set values.');
+  if(state.edit==null)Usage.beginWorkout();
+  delete d.startedUsage;
   if(state.edit==null)state.history.unshift(d);else state.history[state.edit]=d;
-  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);if(!changed&&feature('celebrate')&&$('warning').hidden)showCelebration(records(state.history,unit(),state.profile).events);
+  const changed=state.edit!=null;reset();show('past');toast($('warning').hidden?(changed?'Changes saved':'Workout added to history'):'Not saved. Back up this session.');window.scrollTo(0,0);if(!changed&&$('warning').hidden)Usage.track('workout_completed');if(!changed&&feature('celebrate')&&$('warning').hidden)showCelebration(records(state.history,unit(),state.profile).events);
 };
 
 const pretty=d=>new Date(d+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
@@ -410,7 +430,10 @@ $('transfer').onclick=$('help').onclick=()=>{
   <div class="line"><button id="backup">Back up JSON</button><button id="csv">Export CSV</button></div>
   <label>Import Setbook JSON or CSV<input id="file" type="file" accept=".json,.csv"></label>
   <p>New workouts merge into history. Identical saved workouts are skipped. A profile in a JSON backup replaces your profile after confirmation.</p><div id="confirmImport"></div>`);
-  $('encrypted').onclick=()=>download('Setbook-'+today()+'.setbook',Vault.seal(JSON.stringify(state),session.key,session.salt),'application/octet-stream');
+  $('encrypted').onclick=()=>{
+    const backup={...state,reporting:{...state.reporting,choice:null}};
+    download('Setbook-'+today()+'.setbook',Vault.seal(JSON.stringify(backup),session.key,session.salt),'application/octet-stream');Usage.track('backup_created')
+  };
   $('backup').onclick=()=>download('setbook.json',JSON.stringify({version:2,history:state.history,profile:state.profile}),'application/json');
   $('csv').onclick=()=>download('setbook.csv',csv(),'text/csv');
   $('file').onchange=async ev=>{
@@ -431,5 +454,9 @@ $('transfer').onclick=$('help').onclick=()=>{
   }
 };
 $('introArt').innerHTML=trainingArt('intro');
-Pins.init();startLogin();
+Pins.init();Guest.init();
+if(['#join','#sample'].includes(location.hash)){
+ const route=location.hash;history.replaceState(null,'',location.pathname);
+ if(route==='#sample')Guest.start();else{chooseMode('new');Usage.landing()}
+}else startLogin();
 if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));

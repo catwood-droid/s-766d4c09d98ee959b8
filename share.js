@@ -9,13 +9,13 @@ function sharePage(){
  for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(qr.isDark(i,j))g.fillRect((j+4)*step,(i+4)*step,step,step);
  $('shareURL').value=PUBLIC_APP;
  const copy=async()=>{
-   try{await navigator.clipboard.writeText(PUBLIC_APP);toast('Link copied!')}
+   try{await navigator.clipboard.writeText(PUBLIC_APP);Usage.track('link_copied');toast('Link copied!')}
    catch{$('shareURL').select();toast(document.execCommand('copy')?'Link copied!':'Select the address and copy it.')}
  };
  $('copyLink').onclick=copy;
  $('shareApp').onclick=async()=>{
    if(!navigator.share)return copy();
-   try{await navigator.share({title:'Setbook',text:shareText,url:PUBLIC_APP})}
+   try{Usage.track('share_initiated');await navigator.share({title:'Setbook',text:shareText,url:PUBLIC_APP})}
    catch(err){if(err.name!=='AbortError')await copy()}
  };
  $('saveQR').onclick=()=>{
@@ -29,4 +29,3 @@ function sharePage(){
    const a=document.createElement('a');a.download='Setbook-QR-Code.png';a.href=canvas.toDataURL('image/png');a.click()
  }
 }
-

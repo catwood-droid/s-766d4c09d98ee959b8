@@ -84,7 +84,7 @@ function home(){
 }
 function render(){
  const options=[true,feature('planner'),feature('recipes')||feature('savedMeals'),feature('groceries'),feature('foodStats')&&F.names.some((_,i)=>nutrient(i))];
- if(!options[tab])tab=0;
+ if(!options[tab])tab=0;Usage.screen(['nutrition','planner','recipes','groceries','foodStats'][tab]);
   day??=today();const titles=['Diary','Meal Planner',feature('recipes')?'Recipes':'Meals','Grocery List','Insights'];
  panel('Nutrition','<div class="nTabs">'+titles.map((t,i)=>!options[i]?'':b(t,()=>at(day,i),i===tab?'primary':'')).join('')+'</div><div id="nPage"></div>',b('ⓘ Help',()=>Tutorial.open(6,true),'link'));
  const root=$('nPage');
@@ -242,7 +242,7 @@ async function external(ctx,term,barcode=false){
  if(barcode){
   code=F.barcode(term);ensure(code,'Check the UPC or EAN digits.');
   const local=stored().sort((a,b)=>Number(b.type==='Custom')-Number(a.type==='Custom')).find(f=>f.barcode&&f.barcode.replace(/^0+/,'')===code.replace(/^0+/,''));
-  if(local)return detail(local,ctx)
+  if(local){Usage.track('barcode_used');return detail(local,ctx)}
  }
  const url=barcode?endpoint+'/api/v2/product/'+code+'.json?fields='+fields+'&app_name=Setbook&app_version=2.1':'https://search.openfoodfacts.org/search?q='+encodeURIComponent(term.slice(0,110))+'&langs=en&page_size=12&fields=code,product_name,brands,quantity';
  const retry=()=>flex(b('Create custom food',()=>custom(null,ctx,code))+b('Enter barcode manually',()=>scan(ctx))+b('Search by name',()=>pick(ctx))+b('Try again',()=>external(ctx,term,barcode)));
@@ -264,6 +264,7 @@ async function external(ctx,term,barcode=false){
    cache.set(url,list)
   }
   if(!root.isConnected)return;
+  if(barcode&&list.length)Usage.track('barcode_used');
   root.innerHTML=list.map(f=>button(esc(f.name)+'<small>'+esc(f.brand||f.barcode)+'</small>',()=>barcode?detail(stored().find(a=>a.key===f.key)||f,ctx):external(ctx,f.barcode,true),'wide')).join('')||note('Product not found')+retry()
  }catch{if(root.isConnected)root.innerHTML=note('Lookup unavailable. Check your connection or try again later.')+retry()}
 }
@@ -353,7 +354,7 @@ function put(f,ctx,x,cat,d){
   if(!ctx.plan)n.done[d]=false;
   day=d;
   if(!ctx.eat)tab=ctx.plan?1:0
- },()=>toast(ctx.plan?'Added to plan':'Food logged'))
+ },()=>{if(!ctx.edit)Usage.track(ctx.plan?'meal_plan_created':'food_logged');toast(ctx.plan?'Added to plan':'Food logged')})
 }
 function detail(f,ctx={},last){
  const n=db(),x=previous(f,last),e=ctx.edit;
@@ -411,7 +412,7 @@ function custom(old,ctx=null,barcode='',copy=false){
   ensure(!code||!stored().some(f=>f.type==='Custom'&&f.barcode===F.barcode(code)&&f!==old),'That product already has a custom entry.');
   ensure((!u&&!size)||(u&&size>0&&!Object.hasOwn(F.options({base}),u)),'Give the custom portion a distinct name and a measured size.');
   const f={id:idNew(),key:!copy&&a.key||idNew(),type:'Custom',src:'Custom',barcode:F.barcode(code),name,brand:val('fbrand'),base,ref,units:u?[[u,size]]:[],v,ingredients:val('ingredients'),cat:val('fcat'),allergy:val('allergy'),notes:val('foodNotes')};
-  save(()=>{storeVersion(f,copy?null:old);if($('fprice')&&val('fprice'))db().prices[f.key]={price:number('fprice'),amount:ref,q:ref,u:base}},ctx?()=>detail(f,ctx,portion(f,base,ref)):null)
+  save(()=>{storeVersion(f,copy?null:old);if($('fprice')&&val('fprice'))db().prices[f.key]={price:number('fprice'),amount:ref,q:ref,u:base}},()=>{if(!old||copy)Usage.track('custom_food_created');if(ctx)detail(f,ctx,portion(f,base,ref))})
  })
 }
 function restoreDraft(){
@@ -447,7 +448,7 @@ function builder(){
  ()=>{
   read();ensure(e.name&&e.parts.length,'Add a name and ingredients.');
   const f=F.recipe(db(),{type:e.type,src:'My '+e.type.toLowerCase(),id:idNew(),key:e.old?.key||idNew(),name:e.name,serves:e.serves,weight:e.weight,notes:e.notes,parts:e.parts.map(x=>({id:x.id,q:x.q,u:x.u})) ,ingredients:e.parts.map(x=>food(x).name).join(', ')});
-  save(()=>{e.parts.forEach(x=>remember(food(x)));storeVersion(f,e.old);editing=null;delete state.mealDraft;tab=2},()=>toast('Saved to recipes'))
+  save(()=>{e.parts.forEach(x=>remember(food(x)));storeVersion(f,e.old);editing=null;delete state.mealDraft;tab=2},()=>{if(rec&&!e.old)Usage.track('recipe_created');toast('Saved to recipes')})
  },'Save '+e.type.toLowerCase());
  $('editor').oninput=preview;preview()
 }
@@ -490,7 +491,7 @@ function generate(a=day,z=shift(day,6)){
     if(prev)prev.q+=x.q*number('scaleG')/F.options(food(prev))[prev.u];else db().list.push({...x,q:x.q*number('scaleG')})
    }
    db().listDates=start+' – '+end;tab=3
-  })
+  },()=>Usage.track('grocery_list_generated'))
  },'Generate list')
 }
 function groceryItem(x){
