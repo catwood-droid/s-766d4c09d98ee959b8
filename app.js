@@ -37,7 +37,7 @@ function legacyState(){
 }
 function accountValid(x){
   const d=x?.draft;
-  return !!d&&(!x.nutrition||Fuel.validate(x.nutrition))&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
+  return !!d&&(x.bodyProfile==null||BodyData.valid(x.bodyProfile))&&(!x.nutrition||Fuel.validate(x.nutrition))&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
     validProfile(x.profile)&&Array.isArray(x.history)&&x.history.every(validWorkout)&&
     (x.edit===null||Number.isInteger(x.edit)&&x.edit>=0&&x.edit<x.history.length)&&
     Array.isArray(d.exercises)&&d.exercises.length>0&&d.exercises.every(e=>
@@ -460,3 +460,4 @@ if(['#join','#sample'].includes(location.hash)){
  if(route==='#sample')Guest.start();else{chooseMode('new');Usage.landing()}
 }else startLogin();
 if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));
+

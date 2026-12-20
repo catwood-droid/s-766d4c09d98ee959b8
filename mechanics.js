@@ -68,7 +68,9 @@ const Mechanics=(()=>{
    const t=i/n*c.range/100,a=arc?(c.start+(c.end-c.start)*t)*rad:null;
    let x=0,y=0,px=0,py=0;
    if(arc){x=c.length*Math.cos(a);y=c.length*Math.sin(a)}
-   else if(hip){y=c.travel*t;px=-c.arm*(1-t);py=y+(m.family==='hinge'?.32:-.36)}
+   else if(hip&&c.chain){
+    const q=BodyData.pose(c.chain,t);x=q.x;y=q.y;px=q.hx;py=q.hy
+   }else if(hip){y=c.travel*t;px=-c.arm*(1-t);py=y+(m.family==='hinge'?.32:-.36)}
    else{x=c.travel*t*Math.cos(orientation);y=c.travel*t*Math.sin(orientation)}
    // For a machine the optional supplied endpoint load opposes travel.
    let dx=0,dy=-1;
@@ -104,3 +106,4 @@ const Mechanics=(()=>{
  }
  return {model,defaults,run,anchors}
 })();
+

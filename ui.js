@@ -10,7 +10,7 @@ const box=(title,content,c='')=>!content?'':`<section class="box ${c}">${title?'
 const flex=s=>'<div class="gActions">'+s+'</div>',cols=s=>'<div class="cols">'+s+'</div>',note=s=>'<p>'+esc(s)+'</p>';
 const stats=o=>'<div class="metrics">'+Object.entries(o).filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>';
 const sections=rows=>rows.filter(([cmd])=>Customize.command(cmd)).map(([cmd,title,hint])=>`<button class="menuItem" data-do="${esc(cmd)}"><span>${esc(title)}<small>${esc(hint)}</small></span><span>›</span></button>`).join('');
-const navGroup={past:'insights',trends:'insights',load:'insights',calendar:'insights',goals:'insights',reports:'insights',records:'insights',power:'insights',share:'settings',lab:'guide',templates:'log'};
+const navGroup={body:'settings',past:'insights',trends:'insights',load:'insights',calendar:'insights',goals:'insights',reports:'insights',records:'insights',power:'insights',share:'settings',lab:'guide',templates:'log'};
 const goTab=tab=>{show(tab);scrollTo(0,0)};
 const commands={tab:goTab,profile:()=>$('profile').click(),security:()=>Pins.settings(),logout:()=>$('logout').click(),export:()=>$('transfer').click(),add:()=>picker(null)};
 document.addEventListener('click',ev=>{
@@ -145,6 +145,7 @@ function dashboard(){
   stats:()=>box('This week',stats({'Training days':t.days.size,'Work sets':t.sets,Reps:t.reps})),
   short:()=>'<div class="quickGrid">'+Customize.visible(c,'shortcuts').map(k=>{const [name,,cmd,icon]=Customize.actions[k];return tool(cmd,k==='log'&&current?'Resume workout':name,icon)}).join('')+'</div>'
  };
+ if(feature('bp'))for(const id of ['bpWeight','bpRecent','bpTrend','bpComplete'])parts[id]=()=>BodyProfile.widget(id);
  const view=ids.map(id=>c.collapsed.includes(id)?extraTools(Customize.widgets[id][0],parts[id](),false,'box'):parts[id]()).join('');
  $('panel').innerHTML=`<div class="dayHeading"><div><small>${date}</small><h1>${welcome}, ${esc(session.name)}</h1></div>${tool('layout','Customize','tune','customize')}</div>`+
    '<div class="dashGrid flexible">'+(view||box('Your dashboard',note('Add a widget or enable a feature to get started.')))+
@@ -166,13 +167,13 @@ const screens={
  settings(){
  const section=(name,arr)=>box(name,sections(arr));
  panel('Profile',cols('<div>'+section('Account',[
- ['profile','Strength profile','Bodyweight, age and comparison group'],['security','Security','PIN and device access'],['export','Backup, import & export','Save an encrypted copy or transfer data']])+
+ ['tab:body','Body Profile','Measurements, history and proportions'],['profile','Strength profile','Bodyweight, age and comparison group'],['security','Security','PIN and device access'],['export','Backup, import & export','Save an encrypted copy or transfer data']])+
  section('Personalize',[
  ['layout','Customize Setbook',displayMode()+' layout'],['tutorialSettings','Personal setup','Interests, weekly target and units'],['foodGoals','Nutrition goals','Daily targets and food preferences'],['preferences','Training preferences',feature('progression')?'Schedule, units and progression':'Schedule and units']])+Customize.more()+'</div><div>'+
  section('Training & sharing',[['gym','Gyms & equipment',gym()?.name||'All equipment'],['custom','Create custom exercise','Choose how to track a movement'],['tab:share','Share Setbook','QR code and link'],['tab:templates','Share a routine','Programs and template files'],['importPlan','Scan or Import Workout','Camera, image, file or text']])+
  section('Support',[['privacy','Privacy & analytics','Choose whether to share usage counts'],['helpMenu','Help & Tutorials','Replay a walkthrough'],['foodSources','Data Sources & Licenses','USDA, Open Food Facts and software']])+'</div>'),act('logout','Sign out'))
  },
- insights(){panel('Progress',cols(box('Training',sections([['tab:trends','Strength analytics','Graphs and exercise history'],['tab:past','Workout history','Edit, repeat or save a template'],['tab:calendar','Training calendar','Schedule and consistency'],['tab:records','Trophy room','Personal records']]))+box('Goals & insights',sections([['tab:goals','Goals','Track your next milestone'],['tab:load','Muscle load & volume','Muscle map and weekly targets'],['foodInsights','Nutrition insights','Intake, costs and training days'],['tab:power','Strength standards','Ratings, totals and DOTS']])) )+box('',sections([['tab:reports','Reports & year in review','Compare periods and export a report']])))}
+ insights(){panel('Progress',cols(box('Training',sections([['tab:body','Body Profile','Review measurements and trends'],['tab:trends','Strength analytics','Graphs and exercise history'],['tab:past','Workout history','Edit, repeat or save a template'],['tab:calendar','Training calendar','Schedule and consistency'],['tab:records','Trophy room','Personal records']]))+box('Goals & insights',sections([['tab:goals','Goals','Track your next milestone'],['tab:load','Muscle load & volume','Muscle map and weekly targets'],['foodInsights','Nutrition insights','Intake, costs and training days'],['tab:power','Strength standards','Ratings, totals and DOTS']])) )+box('',sections([['tab:reports','Reports & year in review','Compare periods and export a report']])))}
 };
 const ruleDefaults=()=>({method:'Double',low:8,high:12,sets:3,increment:unit()==='lb'?5:2.5,percent:5,rir:2,timeStep:5,...prefs().rule});
 const methods=['Double','Linear','Percentage','Repetitions','Effort','Custom','Off'];
@@ -351,3 +352,4 @@ function showCelebration(events){
  modal('New personal record',`<div class="hero award"><div class="label">★ ${prs.length} new bests</div><strong>${esc(prs[0].name)}</strong>${esc(prs[0].label)} · ${fmt(prs[0].v)}<p>Previous · ${fmt(prs[0].old)}   /   Change · ${fmt(prs[0].v-prs[0].old)}</p></div>`+act('trophies','View records →','primary wide'))
 }
 commands.trophies=()=>{closeDialog();goTab('records')};
+

@@ -18,7 +18,7 @@ const ExerciseLab=(()=>{
   if(!feature('mechanics'))return engineeringTools();
   const used=usage(state.history,today()).map(r=>lookup(r.name)).filter(Boolean),seen=recent();
   const sample=['dumbbell_curl','deadlift','cable_lateral_raise'].map(id=>db[id]);
-  panel('Setbook Lab',`<div class="mlCover"><div><small>EXERCISE MECHANICS</small><h2>See how a lift works</h2><p>Pick a movement to explore its resistance and path.</p></div><svg viewBox="0 0 170 125" aria-hidden="true"><path d="M22 110V20M22 110H160" stroke="#97adff" stroke-width="2"/><path d="M22 101 Q80 -49 158 94" stroke="#a1edff" stroke-width="5" fill="none"/><path d="M87 29V110" stroke="#fff" stroke-dasharray="4 5"/><circle cx="87" cy="28" r="8" fill="white"/></svg></div>
+  panel('Setbook Lab',(feature('bp')?box('Body Profile',(feature('bpLengths')?BodyProfile.complete():'')+act('tab:body','Open Body Profile','soft')+note(feature('bpUse')?'Compatible models use your saved dimensions.':'Personalization is off.')):'')+`<div class="mlCover"><div><small>EXERCISE MECHANICS</small><h2>See how a lift works</h2><p>Pick a movement to explore its resistance and path.</p></div><svg viewBox="0 0 170 125" aria-hidden="true"><path d="M22 110V20M22 110H160" stroke="#97adff" stroke-width="2"/><path d="M22 101 Q80 -49 158 94" stroke="#a1edff" stroke-width="5" fill="none"/><path d="M87 29V110" stroke="#fff" stroke-dasharray="4 5"/><circle cx="87" cy="28" r="8" fill="white"/></svg></div>
   <label class="mlSearch">Find an exercise<input type="search" id="mlSearch" class="wide" placeholder="Try curl, legs or barbell" autocomplete="off"></label><div id="mlGroup" class="gActions"></div><div id="mlList"></div>`,tools());
   let filter='',limit=20;
   function list(){
@@ -36,7 +36,7 @@ const ExerciseLab=(()=>{
   $('mlSearch').oninput=()=>{limit=20;list()};
   commands.labMore=()=>{limit+=30;list()};commands.labAll=()=>{filter='All';list()};list()
  }
- function begin(e,record,units,origin){
+ function begin(e,record,units,origin,recordDate){
   if(!feature('mechanics')||!e)return;
   if($('modal').open)closeDialog();
   if(page!=='lab')goTab('lab');
@@ -47,7 +47,8 @@ const ExerciseLab=(()=>{
   const load=!unladen(e.measure),u=unit(),arc=m.kind==='arc',hip=m.kind==='hip',linear=m.kind==='line',path=arc||linear||hip;
   let height=state.profile?.heightCm||state.nutrition?.heightCm;
   const profile=(d?.device||history[0]?.ex.device),ratio=feature('gym')?(state.gyms?.find(x=>x.name===profile)||gym())?.pulley||1:1;
-  const base=M.defaults(e,height,ratio);
+  const defaults=M.defaults(e,height,ratio),bp=feature('bp')?BodyLab.editor(e,m,recordDate||null,set?.side,defaults):null;
+  const base={...(bp?.base||defaults)};
   const advanced=()=>(arc?cols(formNum('length',m.joint+' to load (cm)',base.length*100,1,250)+formNum('start','Start angle (°)',base.start,-360,360)+formNum('end','End angle (°)',base.end,-360,360)):'')+
     (linear||hip?formNum('travel','Load travel (cm)',base.travel*100,.1,300):'')+
     (m.cable?cols(formNum('ax','Anchor x (m)',base.ax,-10,10)+formNum('ay','Anchor y (m)',base.ay,-10,10)):'')+
@@ -60,6 +61,7 @@ const ExerciseLab=(()=>{
     ${selected.length>1?pick('set','Set',selected.map((s,i)=>[String(i),'Set '+(i+1)+' · '+showSet(s,u)]),String(selected.length-1)):''}
     <div class="cols">${load?formNum('w',(e.measure==='assist'?'Assistance':inputs(e))+' ('+u+')',set?.w,e.measure==='assist'?0:.001,100000):''}${formNum('r',unitName(e.measure),set?.r,1,10000,1)}</div>
     ${m.machine&&path?formNum('force','Known endpoint force (N) · optional',null,.001,1e6,'any',false):''}
+    ${bp?.html()||''}
     <button class="wide primary">Analyze exercise</button><div id="mlError" role="alert"></div>
     ${path?extraTools('Optional accuracy settings',
      (arc?formNum('height','Height (cm) · optional',height||'',120,240,1,false)+note('Uses approximate segment proportions. Override the length in engineering settings.'):'')+
@@ -69,13 +71,13 @@ const ExerciseLab=(()=>{
      formNum('range','Range of path (%)',100,1,100)+pick('tempo','Reference tempo',['Fast','Controlled','Slow','Custom'],'Controlled')+formNum('seconds','Lifting seconds per rep',base.seconds,.05,120),false)+
      (feature('mathLab')?extraTools('Advanced engineering settings',advanced(),false):'')+act('labReset','Restore automatic values','link'):''}
     ${tools()}</form><div id="mlResult"></div></div>`,act('tab:lab','← Exercises','soft'));
-  const form=$('mlForm'),out=$('mlResult');
+  const form=$('mlForm'),out=$('mlResult');bp?.refresh('',set);
   $('mlError').textContent='';
   if(!set)out.innerHTML=box('Before you start',note('Enter '+(load?'a load and ':'')+unitName(e.measure).toLowerCase()+'. Your analysis stays separate from your workout log.')+note(title(e)));
   function settings(){
    const c={...base};
    for(const k of ['height','arm','start','end','bench','travel','range','length','force','ax','ay','ratio','seconds','resolution','angle'])if($('ml'+k)&&get(k))c[k]=read(k)/(['length','travel'].includes(k)?100:k==='arm'?1/.0254:1);
-   if(m.cable)c.anchor=get('anchor');return c
+   if(m.cable)c.anchor=get('anchor');return bp?bp.settings(c):c
   }
   let analyzed=false,comparison=[];
   function calculate(save){
@@ -87,8 +89,8 @@ const ExerciseLab=(()=>{
     const recorded=!!(set&&w===set.w&&r===set.r);
     const s={w,r,mode:e.measure||undefined,warm:!!(recorded&&set.warm)};
     const allSets=recorded?selected:[s];
-    const exerciseWork=result.rows.length?sum(allSets.map(x=>M.run(e,x.w,x.r,u,c).set)):null;
-    out.innerHTML=details(e,result,s,recorded,exerciseWork,history,allSets);
+    const exerciseWork=result.rows.length?sum(allSets.map(x=>M.run(e,x.w,x.r,u,bp?bp.settings({...c},x.side):c).set)):null;
+    out.innerHTML=details(e,result,s,recorded,exerciseWork,history,allSets)+(bp?.output(result,w,r,u)||'');
     if(result.rows.length&&(feature('motion')||feature('curve')))interactive(result,e);
     if(result.rows.length&&feature('comparisonLab'))compare(e,result,w,r,u,comparison);
     if(save){
@@ -98,7 +100,7 @@ const ExerciseLab=(()=>{
     }
    }catch(err){out.innerHTML='';$('mlError').textContent=err.message}
   }
-  commands.labReset=()=>begin(e,record,units,origin);
+  commands.labReset=()=>begin(e,record,units,origin,recordDate);
   form.onsubmit=ev=>{ev.preventDefault();calculate(true)};
   form.oninput=ev=>{
    const k=ev.target.id.slice(2);
@@ -110,6 +112,7 @@ const ExerciseLab=(()=>{
    if(k==='ax'||k==='ay')$('mlanchor').value='Custom';
    if(k==='tempo'&&get('tempo')!=='Custom')$('mlseconds').value={Fast:.75,Controlled:1.5,Slow:3}[get('tempo')];
    if(k==='seconds')$('mltempo').value='Custom';
+   bp?.refresh(k,set);
    if(out.querySelector('.mlOutput')||k==='set'||k==='r'||k==='w'||form.checkValidity())calculate(false)
   };
   if(set)calculate(false);scrollTo(0,0)
@@ -160,7 +163,7 @@ const ExerciseLab=(()=>{
    !rows.length?'No supported movement path. A repetition, band setting, assistance label or carry distance alone cannot determine external work.':
    direction+'. '+(m.cable?'Ideal constant tension. Check the gym ratio and anchor. ':'')+
    (m.kind==='hip'?'The horizontal hip gap narrows to zero along the reference path. Only the external implement is modeled. ':m.family==='press'&&m.free?'The reference load path is perpendicular to the bench. Your actual bar path may differ. ':'')+
-   (m.kind==='arc'?'Angles describe the modeled segment relative to horizontal. Segment lengths are illustrative. ':'')+
+   (m.kind==='arc'?'Angles describe the modeled segment relative to horizontal. Check segment sources and assumptions. ':'')+
    'Quasi-static model. Excludes body segments, acceleration and internal forces. These results cannot establish injury risk or muscle growth.';
   const interpretation=hasTorque?'The largest external moment occurs at '+fmtLab(peak.p,1)+'% of the path, where the force line is farthest from the '+m.joint.toLowerCase()+'. The smallest occurs at '+fmtLab(min.p,1)+'%.':'';
   const summary=`<div class="mlOutput">${pill(recorded?'Recorded set':'Entered set')} ${pill(m.name||'Performance','muted')}<h2>${esc((s.w?fmtLab(s.w)+' '+unit()+' × ':'')+quantity)}</h2><small>${esc(title(e))}</small></div>`;
@@ -182,9 +185,10 @@ const ExerciseLab=(()=>{
   const points=rows.flatMap(x=>[[x.x,x.y],[x.px,x.py]]);
   const arc=m.kind==='arc',hip=m.kind==='hip';
   const upper=m.joint==='Elbow',knee=m.joint==='Knee';
-  const proximal=upper?[-.09,m.name==='Overhead extension'?-.3:.3]:knee?[-.38,.04]:m.joint==='Shoulder'?[-.12,-.4]:null;
+  const proximal=c.proximal&&upper?[-.28*c.proximal,(m.name==='Overhead extension'?-1:1)*.96*c.proximal]:c.proximal&&knee?[-c.proximal,0]:upper?[-.09,m.name==='Overhead extension'?-.3:.3]:knee?[-.38,.04]:m.joint==='Shoulder'?[-.12,-.4]:null;
   if(proximal)points.push(proximal);
-  if(hip)points.push([.07,-.35],[-.25,.62]);
+  if(c.chain){points.push([0,0]);for(const v of rows){const q=BodyData.pose(c.chain,v.p/100*c.range/100);points.push([q.sx,q.sy],[q.kx,q.ky])}}
+  else if(hip)points.push([.07,-.35],[-.25,.62]);
   const xs=points.map(a=>a[0]),ys=points.map(a=>a[1]),xl=Math.min(...xs),xr=Math.max(...xs),yb=Math.min(...ys),yt=Math.max(...ys);
   const scale=Math.min(266/(xr-xl||1),166/(yt-yb||1)),X=x=>180+(x-(xl+xr)/2)*scale,Y=y=>125-(y-(yb+yt)/2)*scale;
   const x=X(r.x),y=Y(r.y),a=X(r.px),b=Y(r.py);
@@ -201,6 +205,10 @@ const ExerciseLab=(()=>{
   if(arc){
    body+=limb(X(proximal[0]),Y(proximal[1]),a,b,upper||knee)+limb(a,b,x,y,!upper&&!knee);
    if(flags.angle)body+=line(a,b,a+40,b,'#52658c',1.5,'stroke-dasharray="3 3"')+`<text x="${a+8}" y="${b-16}" font-size="12" fill="#152457">${fmtLab(r.angle,1)}°</text>`
+  }else if(c.chain){
+   const q=BodyData.pose(c.chain,r.p/100*c.range/100);
+   body+=limb(X(0),Y(0),X(q.kx),Y(q.ky))+limb(X(q.kx),Y(q.ky),a,b,true)+limb(a,b,X(q.sx),Y(q.sy))+dot(X(q.sx),Y(q.sy)-13,9,'#273858');
+   if(c.chain.hinge)body+=line(X(q.sx),Y(q.sy),x,y,'#708bd1',7)
   }else if(hip){
    const kx=X(.075),ky=Y(-.04),ankle=Y(-.32);
    const sx=m.family==='hinge'?x:a+(x-a)*.85,sy=m.family==='hinge'?b-44:y;
@@ -312,8 +320,9 @@ const ExerciseLab=(()=>{
  Object.assign(commands,{labPick:id=>begin(db[id]),labTools:engineeringTools,
   analyze:(type,i,j)=>{
    const h=type==='past'?state.history[i]:state.draft,ex=h.exercises[type==='past'?j:i];
-   begin(lookup(ex.name),ex,h.unit,type==='past'?pretty(h.date):'Current draft')
+   begin(lookup(ex.name),ex,h.unit,type==='past'?pretty(h.date):'Current draft',type==='past'?h.date:h.date||today())
   },labExplain:k=>modal('About this measure',note(meaning[k]))});
  screens.lab=home;
  return {home,begin}
 })();
+

@@ -1,7 +1,7 @@
 const prefix='setbook-'+self.registration.scope+'-';
-const cacheName=prefix+'v11.1';
+const cacheName=prefix+'v12.0';
 const optional=['./analytics.js','./visit.html'];
-const files=['./','./index.html','./style.css','./model.js','./standards.js','./vendor.js','./vault.js','./data.js','./anatomy.js','./qr.js','./security.js','./share.js','./guide.js','./moves.js','./engine.js','./ui.js','./templates.js','./equipment.js','./progress.js','./calendar.js','./lab.js','./scan.js','./nutrition.js','./food-model.js','./tutorial.js','./barcode.js','./customize.js','./analytics.js','./mechanics.js','./lab-ui.js','./demo.js','./app.js','./app.webmanifest','./icon-192.png','./icon-512.png'];
+const files=['./','./index.html','./style.css','./model.js','./standards.js','./vendor.js','./vault.js','./data.js','./anatomy.js','./qr.js','./security.js','./share.js','./guide.js','./moves.js','./engine.js','./ui.js','./templates.js','./equipment.js','./progress.js','./calendar.js','./lab.js','./scan.js','./nutrition.js','./food-model.js','./tutorial.js','./barcode.js','./customize.js','./analytics.js','./mechanics.js','./body-data.js','./body-art.js','./body.js','./body-lab.js','./lab-ui.js','./demo.js','./app.js','./app.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(c=>Promise.all([c.addAll(files.filter(x=>!optional.includes(x)).map(path=>new Request(path,{cache:"reload"}))),...optional.map(path=>c.add(new Request(path,{cache:'reload'})).catch(()=>{}))])).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   const current=await caches.open(cacheName);
@@ -25,3 +25,4 @@ self.addEventListener('fetch',event=>{
    }));
   }
 });
+
