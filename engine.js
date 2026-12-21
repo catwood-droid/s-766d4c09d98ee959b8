@@ -15,7 +15,7 @@ const work=e=>e.sets.filter(s=>validSet(s)&&!s.warm);
 const unit=()=>state.draft.unit;
 function sessions(name,device=null,history=state.history,u=unit()){
  const out=[];
- history.forEach((h,i)=>{for(const ex of h.exercises){
+ history.forEach((h,i)=>{for(const item of h.exercises)for(const ex of (item.sets.some(s=>s.rig)?Resistance.groups(item):[item])){
    if(!eq(ex.name,name)||device!=null&&(ex.device||'')!==device)continue;
    const sets=work(ex).map(s=>({...s,w:convert(s.w,h.unit,u)}));
    if(sets.length)out.push({date:h.date,i,ex,sets})
@@ -141,7 +141,7 @@ function exposures(history,start,end,u,options={}){
          r.days.add(h.date);
          if(effort!=null)r.effort.push(effort);
          if(indirect){r.indirect++;return}
-         r.sets++;if(hasReps(set.mode)){r.reps+=set.r;if(set.mode!=='assist')r.volume+=convert(set.w,h.unit,u)*set.r}
+         r.sets++;if(hasReps(set.mode)){r.reps+=set.r;if(set.mode!=='assist'&&set.rig?.log!=='force')r.volume+=convert(set.w,h.unit,u)*set.r}
        };
        update(global,false);
        for(const k of primary)update(row(k),false);
@@ -158,14 +158,15 @@ function records(history,u,profile){
   const name=lookup(ex?.name)?.name||ex?.name||'Full workout';
   const id=JSON.stringify([name,ex?.device||'',label,tag]),old=records.get(id)?.v;
   if(old!=null&&(lower?v>=old:v<=old))return;
-  const item={name,v,old,label,tag,i,date:h.date,device:ex?.device||''};records.set(id,item);events.push(item)
+  const item={name,v,old,label,tag,i,date:h.date,device:ex?.deviceLabel||ex?.device||''};records.set(id,item);events.push(item)
  }
  history.map((h,i)=>({h,i})).sort((a,b)=>a.h.date.localeCompare(b.h.date)||b.i-a.i).forEach(({h,i})=>{
    let total=0;
-   for(const ex of h.exercises){
+   for(const raw of h.exercises)for(const ex of (raw.sets.some(s=>s.rig)?Resistance.groups(raw):[raw])){
     let volume=0;
     for(const s of work(ex)){
       const w=convert(s.w,h.unit,u),q=s.r,tag=s.side||'',record=(l,n,low=false)=>add(l,n,ex,h,i,low,tag);
+      if(s.rig?.log==='force'){record('Resistance · '+Resistance.fu(u),w);record('Resistance at '+q+' reps · '+Resistance.fu(u),w);continue}
       if(s.mode==='assist')record('Assistance · '+q+' reps · '+u,w,true);
       else if(w){
         record('Load · '+u,w);
@@ -179,7 +180,7 @@ function records(history,u,profile){
     }
     add('Exercise volume · '+u,volume,ex,h,i);total+=volume
    }
-   add('Workout volume · '+u,total,null,h,i)
+   if(!h.exercises.some(ex=>ex.sets.some(s=>s.rig)))add('Workout volume · '+u,total,null,h,i)
  });
  return {top:[...records.values()],events}
 }
@@ -206,3 +207,4 @@ const Physics={
    return {MAE:mean(d.map(Math.abs)),RMSE:Math.sqrt(mean(d.map(x=>x*x))),bias:mean(d),MAPE:100*mean(d.map((x,i)=>Math.abs(x)/pairs[i][1]))}
  }
 };
+

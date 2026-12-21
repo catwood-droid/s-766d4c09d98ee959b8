@@ -824,3 +824,38 @@ dialog .bpGuide{display:block}
  .bpCompare table{font-size:12px}.bpInput input{padding:10px 7px}
 }
 
+
+/* Equipment, compact workout summaries and phone controls */
+.rigRow,.rigStep,.rigPlate,.rigAdd{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.rigRow{flex-wrap:wrap;gap:4px;padding:0 0 4px}
+.rigRow button,.workShortcuts button,#rgPanel button,.rigHistory button{min-height:44px}
+.rigRow button{font-size:13px;max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.rigStep{gap:4px}.rigStep b{min-width:22px;text-align:center}
+.rigStep button{min-width:44px;min-height:44px;background:var(--pale);color:var(--blue);border-radius:14px;padding:6px;font-size:18px}
+.rigPlate{border-bottom:1px solid var(--line);padding:6px 0;flex-wrap:wrap}
+.rigPlate>b{flex:1}.rigAdd label{flex:1;min-width:0}.rigAdd input{max-width:100%}.rigAdd button{align-self:end;margin-bottom:16px}
+.rigDiagram{display:block;width:min(100%,345px);border-radius:18px;margin:12px auto;background:linear-gradient(143deg,#f1f6ff,#dee8ff)}
+.rigMore,.rigHistory{border-top:1px solid var(--line);margin:10px 0;padding:4px 0}
+.rigMore summary,.rigHistory summary,#mlRig summary{padding:12px 0;font-weight:650;cursor:pointer;overflow-wrap:anywhere}
+.rigHistory{font-size:14px}.rigHistory table{width:100%;border-collapse:collapse;table-layout:fixed}
+.rigHistory :is(td,th){text-align:right;font-variant-numeric:tabular-nums;padding:8px 3px;white-space:normal;overflow-wrap:anywhere}
+.rigHistory :is(td,th):first-child{width:12%;text-align:left}.rigHistory th{font-size:12px;color:var(--muted)}
+.rigHistory td{border-top:1px solid var(--line)}.rigHistory td[colspan]{border-top:0;padding:0 0 8px;width:auto}
+.rigHistory .gActions{margin:8px 0}.rigHistory button{margin:3px 0;white-space:normal;overflow-wrap:anywhere}
+#rgPanel :is(select,input){width:100%;min-width:0;max-width:100%;font-size:16px}
+#rgPanel input[type=checkbox]{width:20px}
+#rgPanel .check{display:flex;align-items:center;gap:8px}
+#rgPanel .metrics strong{font-size:18px}
+#rgPanel h3{font-size:20px;letter-spacing:-.5px}
+#rgPanel label{font-weight:600}
+#rgPanel :is(p,small),#mlRig p{font-size:14px}
+#rgPanel .rigWarn{color:#a54613;background:#fff1d9;border-radius:12px;padding:12px}
+dialog:has(#rgPanel){padding-bottom:0;overscroll-behavior:contain;width:min(96%,540px)}
+.rigFooter{position:sticky;z-index:1;bottom:0;padding:8px 0 max(8px,env(safe-area-inset-bottom));background:var(--surface,white);border-top:1px solid var(--line)}
+.rigFooter button+button{margin-top:0!important}
+#rgStatus{font-size:14px;font-weight:600}
+#rgStatus:not(:empty){display:block;padding:6px}
+#mlRig:not(:empty){padding:12px;background:var(--pale);border-radius:14px}
+#cards .row input[readonly]{color:var(--blue);background:var(--pale)}
+@media(max-width:370px){.rigPlate .rigStep button{min-width:39px}.rigPlate{gap:3px}.rigHistory table{font-size:12px}.rigHistory .gActions button{font-size:13px;padding:8px}}
+

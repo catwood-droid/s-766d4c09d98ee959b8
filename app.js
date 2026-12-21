@@ -5,7 +5,7 @@ const Usage=globalThis.SetbookUsage||(()=>{
  commands.privacy=()=>modal('Privacy & analytics',note('Analytics unavailable. No usage information is being sent. Records stay in this browser. Optional packaged searches contact Open Food Facts.'));
  return {normalize(x,via){
    if(!x.reporting||typeof x.reporting!=='object'||x.reporting.version!==1)x.reporting={version:1,cohort:via==='new'?'new':via==='restore'?'restored':'existing',counted:false,choice:null};
-   if(via==='restore')x.reporting.choice=null
+   if(via==='restore'){x.reporting.choice=null;x.reporting.cohort='restored';x.reporting.dispatch='excluded'}
  },landing:noop,attach:noop,track:noop,screen:noop,stop:noop,beginWorkout:noop}
 })();
 const $=id=>document.getElementById(id);
@@ -37,12 +37,12 @@ function legacyState(){
 }
 function accountValid(x){
   const d=x?.draft;
-  return !!d&&(x.bodyProfile==null||BodyData.valid(x.bodyProfile))&&(!x.nutrition||Fuel.validate(x.nutrition))&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
+  return !!d&&Resistance.validStore(x.machines)&&(x.bodyProfile==null||BodyData.valid(x.bodyProfile))&&(!x.nutrition||Fuel.validate(x.nutrition))&&typeof d.date==='string'&&(d.date===''||validDate(d.date))&&['kg','lb'].includes(d.unit)&&
     validProfile(x.profile)&&Array.isArray(x.history)&&x.history.every(validWorkout)&&
     (x.edit===null||Number.isInteger(x.edit)&&x.edit>=0&&x.edit<x.history.length)&&
     Array.isArray(d.exercises)&&d.exercises.length>0&&d.exercises.every(e=>
       typeof e.name==='string'&&e.name.trim()&&Array.isArray(e.sets)&&e.sets.length>0&&
-      e.sets.every(s=>[s.w,s.r].every(n=>n===null||Number.isFinite(n))&&typeof s.warm==='boolean'));
+      e.sets.every(s=>Resistance.matches(s,d.unit)&&[s.w,s.r].every(n=>n===null||Number.isFinite(n))&&typeof s.warm==='boolean'));
 }
 function persist(){
   if(!session)return false;
@@ -277,7 +277,7 @@ let timer;
 function toast(s){clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;timer=setTimeout(()=>$('toast').hidden=true,3500)}
 function modal(title,html){
   if($('modal').open)closeDialog();
-  $('dialogTitle').textContent=title;$('body').innerHTML=html;$('error').textContent='';$('modal').showModal();
+  $('dialogTitle').textContent=title;$('body').innerHTML=html;$('error').textContent='';$('modal').showModal();$('modal').scrollTop=0;
 }
 const closeDialog=()=>{Nutrition.stop();$('modal').close();$('body').replaceChildren()};
 $('modal').addEventListener('close',()=>{if(!$('modal').open){Nutrition.stop();$('body').replaceChildren()}});
@@ -315,13 +315,16 @@ function ratingHtml(name,max,u){
   <div class="meter">${r.targets.map((_,j)=>'<i class="'+(j<r.rank?'on':'')+'"></i>').join('')}</div>
   <small>${r.rank===5?'Highest tier reached':levels[r.rank+1]+' at '+fmt(r.targets[r.rank])+' '+u} · <a href="https://openpowerlifting.gitlab.io/opl-csv/" target="_blank" rel="noopener">OpenPowerlifting</a><br>Competition tier · ${fmt(r.n)} results · ${esc(r.group)}</small>`;
 }
-function refresh(){
+function refresh(only){
   persist();
   const d=state.draft,history=state.history.filter((_,i)=>i!==state.edit).concat(d);
   const ranks=[];
   d.exercises.forEach((e,i)=>{
-    if(!feature('max'))return;
+    if(!feature('max')||only!=null&&only!==i&&!state.profile&&!eq(e.name,d.exercises[only].name))return;
     e.sets.forEach((s,j)=>$('m'+i+'-'+j).textContent=s.mode?(validSet(s)?'✓':'—'):fmt(setMax(s)));
+    if(e.sets.some(s=>s.rig)){
+      $('r'+i).innerHTML=note('Equipment loads are grouped by setup in Strength trends.');return
+    }
     if(e.sets[0].mode){
       $('r'+i).innerHTML='<small>'+countLabel(e.sets.filter(validSet).length,'complete set')+' · Tracked without a max estimate</small>';return
     }
@@ -335,8 +338,9 @@ function refresh(){
 }
 function summary(h,ranks){
   const t=totals(h.exercises);
-  return `<div class="hero"><div class="label" style="color:white">Workout volume · ${h.unit} <button type="button" class="hint" data-do="learn:volume" aria-label="About volume">ⓘ</button></div><strong>${fmt(t.volume)} ${h.unit}</strong>
+  return `<div class="hero"><div class="label" style="color:white">Working volume · ${h.unit} <button type="button" class="hint" data-do="learn:volume" aria-label="About volume">ⓘ</button></div><strong>${fmt(t.volume)} ${h.unit}</strong>
   <div class="grid"><div><small>Exercises</small><b>${h.exercises.length}</b></div><div><small>Sets</small><b>${t.sets}</b></div><div><small>Reps</small><b>${fmt(t.reps)}</b></div></div>
+  ${h.exercises.some(e=>e.sets.some(s=>s.rig?.log==='force'))?'<small>Force entries excluded from mass volume</small>':''}
   ${ranks.length?'<p>Workout rating · '+average(ranks)+' ('+ranks.length+' rated)</p>':''}</div>`;
 }
 const average=ranks=>levels[Math.round(ranks.reduce((a,b)=>a+b,0)/ranks.length)];
@@ -368,7 +372,7 @@ function past(){
     const t=totals(h.exercises);
     return `<article class="box"><div class="bar"><h3>${pretty(h.date)}</h3>${feature('volume')?'<b>'+fmt(t.volume)+' '+h.unit+'</b>':''}</div>
     ${flex(act('detail:'+i,h.title||'Details')+act('fromHistory:'+i,'Save as template'))}<p>${countLabel(t.sets,'set')} · ${countLabel(t.reps,'rep')}</p>
-    ${h.exercises.map(e=>'<div class="statline"><b>'+esc(e.name)+'</b><br><small>'+e.sets.map(s=>esc(showSet(s))).join(' &nbsp; / &nbsp; ')+'</small></div>').join('')}
+    ${h.exercises.map((e,j)=>Machines.history(e,h.unit,i,j)).join('')}
     <div class="line"><button data-edit="${i}">Edit</button><button data-copy="${i}">Repeat</button><button class="link danger" data-delete="${i}">Delete</button></div></article>`;
   }).join('')||empty;
 }
@@ -396,7 +400,7 @@ function csv(history=state.history){
   const lines=['Date,Exercise,Unit,Set,Weight,Reps,Volume,Estimated 1RM,Warmup,Workout,Mode,Details'];
   history.forEach((h,id)=>h.exercises.forEach(e=>e.sets.forEach((s,i)=>{
     const safe=e.name.replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""');
-    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,totals([{sets:[s]}]).volume,setMax(s)??'',+s.warm,id,s.mode||'',s.band||s.side||s.rpe!=null||s.rir!=null||s.tested||e.device?encodeURIComponent(JSON.stringify([s.band,s.side,s.rpe,s.rir,s.tested,e.device])):''].join(','));
+    lines.push([h.date,'"'+safe+'"',h.unit,i+1,s.w,s.r,totals([{sets:[s]}]).volume,setMax(s)??'',+s.warm,id,s.mode||'',s.band||s.side||s.rpe!=null||s.rir!=null||s.tested||e.device||s.rig?encodeURIComponent(JSON.stringify([s.band,s.side,s.rpe,s.rir,s.tested,e.device,s.rig])):''].join(','));
   })));
   return lines.join('\r\n');
 }
@@ -410,15 +414,16 @@ function importCsv(text){
     const k=[date,unit,id].join('|');
     if(!groups.has(k))groups.set(k,{date,unit,exercises:[]});
     const g=groups.get(k);
-    let e=g.exercises.find(e=>key(e.name)===key(n));
+    let e=+num===1?null:g.exercises.findLast(e=>key(e.name)===key(n));
     if(!e){e={name:n,sets:[]};g.exercises.push(e)}
     e.sets.push({w:+w,r:+r,warm:warm==='1',...(measure?{mode:measure}:{})});
     if(details){
-     const [band,side,rpe,rir,tested,device]=JSON.parse(decodeURIComponent(details)),s=e.sets.at(-1);
+     const [band,side,rpe,rir,tested,device,rig]=JSON.parse(decodeURIComponent(details)),s=e.sets.at(-1);
      if(typeof band==='string')s.band=band;
      if(['Left','Right'].includes(side))s.side=side;
      if(Number.isFinite(rpe))s.rpe=rpe;if(Number.isFinite(rir))s.rir=rir;
      if(tested===true&&s.r===1)s.tested=true;
+     if(rig){if(!Resistance.valid(rig))throw Error('Invalid equipment data');s.rig=rig}
      if(typeof device==='string')e.device=device.slice(0,60)
     }
   }
@@ -426,7 +431,7 @@ function importCsv(text){
 }
 $('transfer').onclick=$('help').onclick=()=>{
   modal('Install & backup',`<p>On iPhone, open this address in Safari and choose Share → Add to Home Screen. Enable Open as Web App if offered, then tap Add. On Android, use Install app in Chrome. Open the installed app while online before training offline. Restore your backup inside the installed app.</p>
-  <h3>Move your workouts</h3><p>Encrypted backups include your current draft, profile and history. Restore from the sign-in screen with your password.</p><button class="primary wide" id="encrypted">Save encrypted backup</button><p>JSON and CSV are unencrypted. JSON contains your profile and saved workouts. CSV contains saved sets only.</p>
+  <h3>Move your workouts</h3><p>Encrypted backups include your current draft, profile and history. Restore from the sign-in screen with your password.</p><button class="primary wide" id="encrypted">Save encrypted backup</button><p>JSON and CSV are unencrypted. JSON contains your profile and saved workouts. Both formats include equipment details on saved sets. Machine profiles require an encrypted backup.</p>
   <div class="line"><button id="backup">Back up JSON</button><button id="csv">Export CSV</button></div>
   <label>Import Setbook JSON or CSV<input id="file" type="file" accept=".json,.csv"></label>
   <p>New workouts merge into history. Identical saved workouts are skipped. A profile in a JSON backup replaces your profile after confirmation.</p><div id="confirmImport"></div>`);
@@ -443,7 +448,7 @@ $('transfer').onclick=$('help').onclick=()=>{
       const data=await file.text();
       const pack=file.name.toLowerCase().endsWith('.csv')?{version:2,history:importCsv(data),profile:null}:JSON.parse(data);
       if(pack.version!==2||!Array.isArray(pack.history)||!pack.history.every(h=>validWorkout(h)&&h.date<=today())||!validProfile(pack.profile))throw Error('Invalid Setbook file or future date.');
-      const fingerprint=h=>JSON.stringify([h.date,h.unit,h.exercises.map(e=>[e.name,e.sets.map(s=>[s.w,s.r,s.warm,s.mode,s.band,s.side,s.rpe,s.rir,e.device])])]);
+      const fingerprint=h=>JSON.stringify([h.date,h.unit,h.exercises.map(e=>[e.name,e.sets.map(s=>[s.w,s.r,s.warm,s.mode,s.band,s.side,s.rpe,s.rir,e.device,s.rig])])]);
       const ids=new Set(state.history.map(fingerprint));
       const items=pack.history.filter(h=>!ids.has(fingerprint(h)));
       const b=document.createElement('button');b.className='primary wide';
@@ -460,4 +465,5 @@ if(['#join','#sample'].includes(location.hash)){
  if(route==='#sample')Guest.start();else{chooseMode('new');Usage.landing()}
 }else startLogin();
 if('serviceWorker' in navigator && location.protocol!=='file:' && window.isSecureContext)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>warn('Offline installation unavailable. You can keep using the online version.'));
+
 

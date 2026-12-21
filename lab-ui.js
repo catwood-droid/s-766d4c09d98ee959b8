@@ -36,14 +36,15 @@ const ExerciseLab=(()=>{
   $('mlSearch').oninput=()=>{limit=20;list()};
   commands.labMore=()=>{limit+=30;list()};commands.labAll=()=>{filter='All';list()};list()
  }
- function begin(e,record,units,origin,recordDate){
+ function begin(e,record,units,origin,recordDate,focus){
   if(!feature('mechanics')||!e)return;
   if($('modal').open)closeDialog();
   if(page!=='lab')goTab('lab');
   const history=historyFor(e),d=record||state.draft.exercises.find(x=>lookup(x.name)===e&&x.sets.some(validSet));
+  const focusIndex=focus==null?-1:d?.sets.filter(validSet).filter(x=>!x.warm).indexOf(d.sets[focus]);
   const sets=d?d.sets.filter(validSet).map(s=>({...s,w:convert(s.w,units||unit(),unit())})):history[0]?.sets||[];
   const working=sets.filter(x=>!x.warm),selected=working.length?working:sets;
-  let set=selected.at(-1),m=M.model(e),basis=d?origin||'Current draft':history.length?pretty(history[0].date):'';
+  let set=selected[focusIndex]||selected.at(-1),m=M.model(e),basis=d?origin||'Current draft':history.length?pretty(history[0].date):'';
   const load=!unladen(e.measure),u=unit(),arc=m.kind==='arc',hip=m.kind==='hip',linear=m.kind==='line',path=arc||linear||hip;
   let height=state.profile?.heightCm||state.nutrition?.heightCm;
   const profile=(d?.device||history[0]?.ex.device),ratio=feature('gym')?(state.gyms?.find(x=>x.name===profile)||gym())?.pulley||1:1;
@@ -58,10 +59,10 @@ const ExerciseLab=(()=>{
   panel(e.name,`<div class="mlLayout"><form class="box mlForm" id="mlForm">
     <div class="nBetween">${pill(m.name||e.tools[0])}${pill(basis?'Recorded':'Manual','muted')}</div>
     ${basis?note('Loaded from '+basis+' · '+countLabel(selected.length,'set')):''}
-    ${selected.length>1?pick('set','Set',selected.map((s,i)=>[String(i),'Set '+(i+1)+' · '+showSet(s,u)]),String(selected.length-1)):''}
+    ${selected.length>1?pick('set','Set',selected.map((s,i)=>[String(i),'Set '+(i+1)+' · '+showSet(s,u)]),String(selected.indexOf(set))):''}
     <div class="cols">${load?formNum('w',(e.measure==='assist'?'Assistance':inputs(e))+' ('+u+')',set?.w,e.measure==='assist'?0:.001,100000):''}${formNum('r',unitName(e.measure),set?.r,1,10000,1)}</div>
     ${m.machine&&path?formNum('force','Known endpoint force (N) · optional',null,.001,1e6,'any',false):''}
-    ${bp?.html()||''}
+    <div id="mlRig"></div>${bp?.html()||''}
     <button class="wide primary">Analyze exercise</button><div id="mlError" role="alert"></div>
     ${path?extraTools('Optional accuracy settings',
      (arc?formNum('height','Height (cm) · optional',height||'',120,240,1,false)+note('Uses approximate segment proportions. Override the length in engineering settings.'):'')+
@@ -74,6 +75,22 @@ const ExerciseLab=(()=>{
   const form=$('mlForm'),out=$('mlResult');bp?.refresh('',set);
   $('mlError').textContent='';
   if(!set)out.innerHTML=box('Before you start',note('Enter '+(load?'a load and ':'')+unitName(e.measure).toLowerCase()+'. Your analysis stays separate from your workout log.')+note(title(e)));
+  function rigInputs(){
+   const p=set?.rig,rail=p&&['sled','smith'].includes(p.kind);
+   if(load){$('mlw').readOnly=!!p;$('mlw').parentElement.firstChild.nodeValue=(p?Resistance.labels[p.log]:e.measure==='assist'?'Assistance':inputs(e))+' ('+(p?.log==='force'?Resistance.fu(u):u)+')'}
+   if($('mlratio')){$('mlratio').disabled=!!p;$('mlratio').value=p?(p.compensated?1:p.ratio||1):base.ratio}
+   if($('mlforce')){$('mlforce').disabled=!!p;$('mlforce').value=''}
+   if($('mlRig').previousElementSibling?.tagName==='LABEL'&&$('mlforce'))$('mlforce').closest('label').hidden=!!p;
+   $('mlRig').innerHTML=p?'<b>'+esc(Resistance.title(p))+'</b>'+note('Snapshot · '+shortPlates(p))+
+    (rail?formNum('rail','Travel ('+(p.u==='lb'?'in':'cm')+')',p.travel,.001,500,'any',false)+'<details><summary>How to measure</summary>'+note('Measure along a stationary rail between marks for the start and end of one repetition. Do not use vertical rise.')+'</details>'+formNum('liftTime','Lifting seconds per rep',p.seconds,.01,600,'any',false):'')+act('mlDetach','Switch to manual scenario','link'):'';
+  }
+  function shortPlates(p){
+   if(!Resistance.hasPlates(p.kind))return shortName(p.setting,p.u);
+   return [1,2].map(i=>(i===1?'L ':'R ')+(p.plates.filter(a=>a[i]).map(a=>a[i]+' × '+a[0]).join(' + ')||'0')+' '+p.u).join(' · ')
+  }
+  const shortName=(v,u)=>v==null?'Unknown':v+' '+u;
+  commands.mlDetach=()=>{set=null;if(load)$('mlw').value='';rigInputs();out.innerHTML=''};
+  rigInputs();
   function settings(){
    const c={...base};
    for(const k of ['height','arm','start','end','bench','travel','range','length','force','ax','ay','ratio','seconds','resolution','angle'])if($('ml'+k)&&get(k))c[k]=read(k)/(['length','travel'].includes(k)?100:k==='arm'?1/.0254:1);
@@ -85,12 +102,23 @@ const ExerciseLab=(()=>{
    if(!form.checkValidity()){out.innerHTML='';if(save)form.reportValidity();return}
    try{
     const w=load?read('w'):0,r=read('r'),c=settings();
-    const result=M.run(e,w,r,u,c);
+    const p=set?.rig?{...set.rig}:null;
+    let extra='',specific=false;
+    if(p){
+     const rail=['sled','smith'].includes(p.kind);
+     if(rail){p.travel=read('rail')||null;p.seconds=read('liftTime')||null}
+     const model=Resistance.calc(p,r);
+     const group=selected.map(x=>x===set?{...x,r,rig:p}:x);
+     extra=box('Equipment analysis',Machines.details(p,r,true,group)+(rail?'<details><summary>Force diagram</summary>'+Machines.diagram(p,true)+note('Arrows show travel up the rails and gravity down them. Vertical is weight, perpendicular is the rail reaction. Directions only. Travel × parallel force gives work.')+'</details>':''));
+     specific=rail||!model.force||['lever','arms','plate','assist','added'].includes(p.kind)||!path;
+     if(!specific)c.force=c.force??model.force
+    }
+    const result=specific?{rows:[]}:M.run(e,w,r,u,c);
     const recorded=!!(set&&w===set.w&&r===set.r);
-    const s={w,r,mode:e.measure||undefined,warm:!!(recorded&&set.warm)};
-    const allSets=recorded?selected:[s];
-    const exerciseWork=result.rows.length?sum(allSets.map(x=>M.run(e,x.w,x.r,u,bp?bp.settings({...c},x.side):c).set)):null;
-    out.innerHTML=details(e,result,s,recorded,exerciseWork,history,allSets)+(bp?.output(result,w,r,u)||'');
+    const s={w,r,rig:p,mode:e.measure||undefined,warm:!!(recorded&&set.warm)};
+    const allSets=recorded?selected.filter(x=>p?x.rig&&Resistance.station(x.rig)===Resistance.station(p):!x.rig):[s];
+    const exerciseWork=result.rows.length?sum(allSets.map(x=>M.run(e,x.w,x.r,u,{...(bp?bp.settings({...c},x.side):c),...(x.rig&&x!==set?{force:Resistance.calc(x.rig).force}:{})}).set)):null;
+    out.innerHTML=extra+(specific?'':details(e,result,s,recorded,exerciseWork,history,allSets)+(bp?.output(result,w,r,u)||''));
     if(result.rows.length&&(feature('motion')||feature('curve')))interactive(result,e);
     if(result.rows.length&&feature('comparisonLab'))compare(e,result,w,r,u,comparison);
     if(save){
@@ -104,7 +132,7 @@ const ExerciseLab=(()=>{
   form.onsubmit=ev=>{ev.preventDefault();calculate(true)};
   form.oninput=ev=>{
    const k=ev.target.id.slice(2);
-   if(k==='set'){set=selected[+get('set')];if(load)$('mlw').value=set.w;$('mlr').value=set.r}
+   if(k==='set'){set=selected[+get('set')];rigInputs();if(load)$('mlw').value=set.w;$('mlr').value=set.r}
    if(k==='height'){base.length=M.defaults(e,read('height')).length;if($('mllength'))$('mllength').value=+(base.length*100).toFixed(2)}
    if(k==='anchor'&&get('anchor')!=='Custom'){
     const a=M.anchors[get('anchor')];base.ax=a[0];base.ay=a[1];if($('mlax')){$('mlax').value=a[0];$('mlay').value=a[1]}
@@ -138,11 +166,11 @@ const ExerciseLab=(()=>{
   const volume=hasReps(e.measure)&&!unladen(e.measure)&&e.measure!=='assist';
   const max=feature('max')&&setMax(s);
   const quantity=round(s.r,unitName(e.measure).toLowerCase());
-  const type=c.force?'Manual':m.cable?'Estimated':'Calculated';
+  const type=c.force?s.rig?'Equipment':'Manual':m.cable?'Estimated':'Calculated';
   const results=[
    force&&metric('load','Resistance',round(force,'N')+' · '+round(force/4.4482216152605,'lbf'),type),
    force&&metric('limb','Per limb',round(force/(m.single?1:2),'N'),'Illustrative'),
-   m.cable&&feature('pulley')&&metric('load','Ideal mechanical advantage',fmtLab(c.ratio)+' : 1','Illustrative'),
+   m.cable&&!s.rig&&feature('pulley')&&metric('load','Ideal mechanical advantage',fmtLab(c.ratio)+' : 1','Illustrative'),
    volume&&feature('volume')&&metric('volume','Set volume',round(s.w*s.r,unit()),'Calculated'),
    max&&metric('max','Set estimate · 1RM',round(max,unit())),
    max&&feature('ratios')&&state.profile&&metric('max','Estimate / bodyweight',fmtLab(max*toLb(unit())/state.profile.lb)+'×'),
@@ -318,11 +346,12 @@ const ExerciseLab=(()=>{
   };render()
  }
  Object.assign(commands,{labPick:id=>begin(db[id]),labTools:engineeringTools,
-  analyze:(type,i,j)=>{
+  analyze:(type,i,j,focus)=>{
    const h=type==='past'?state.history[i]:state.draft,ex=h.exercises[type==='past'?j:i];
-   begin(lookup(ex.name),ex,h.unit,type==='past'?pretty(h.date):'Current draft',type==='past'?h.date:h.date||today())
+   begin(lookup(ex.name),ex,h.unit,type==='past'?pretty(h.date):'Current draft',type==='past'?h.date:h.date||today(),focus)
   },labExplain:k=>modal('About this measure',note(meaning[k]))});
  screens.lab=home;
  return {home,begin}
 })();
+
 

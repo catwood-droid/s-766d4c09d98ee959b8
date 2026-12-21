@@ -186,7 +186,7 @@ const BodyProfile=(()=>{
   }else d.setUTCDate(d.getUTCDate()-days+1);
   return d.toISOString().slice(0,10)
  }
- const usable=s=>!s.warm&&Number.isFinite(s.w)&&s.w>0&&s.r>0;
+ const usable=s=>!s.rig&&!s.warm&&Number.isFinite(s.w)&&s.w>0&&s.r>0;
  function training(d,side,a,b,rows){
   const hs=state.history.filter(h=>h.date>=a&&h.date<=b),names=[...new Set(hs.flatMap(h=>h.exercises.filter(ex=>ex.sets.some(usable)).map(e=>e.name)))].sort();
   if(!names.length)return box('Training comparison',note('Add a workout with loaded working sets in this period to compare trends.'));
@@ -288,3 +288,4 @@ const BodyProfile=(()=>{
  screens.body=overview;
  return {profile,allowed,commit,complete,widget,fmt,latest}
 })();
+

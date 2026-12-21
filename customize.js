@@ -10,7 +10,7 @@ function group(title,parent,rows){
   const [raw,name,description,extra='']=line.split('|'),[id,flags='']=raw.split(':');
   const dependencies=[parent,...extra.split(' ')].filter(Boolean);
   const food=id==='nutrition'||parent==='nutrition'||registry[parent]?.food;
-  const available=id.startsWith('bp')?[]:modes.filter((m,i)=>[flags.includes('s'),flags.includes('t'),true,!food,!!food][i]);
+  const available=id==='bp'?['Advanced','Workout Only']:id.startsWith('bp')?[]:modes.filter((m,i)=>[flags.includes('s'),flags.includes('t'),true,!food,!!food][i]);
   registry[id]={id,name,description,category:title,parent:parent||null,food:!!food,dependencies,defaultEnabled:available.includes('Standard'),presets:available,canDisable:true,navigation:[],widgets:[],preference:'features.'+id};return id
  })
 }
@@ -31,6 +31,7 @@ graphs:st|Progress graphs|Chart recorded performance by exercise.
 load|Muscle load and volume|Explore weekly working sets and muscle recovery estimates.
 reports|Training reports|Compare periods and open Year in Review.
 gym|Equipment profiles|Adjust suggestions and filters to your gym.
+equipment:t|Equipment calculator|Log plates, sleds, cables and saved machines.
 plates:t|Plate calculator|Calculate the plates needed per side.
 `);
 group('Workout settings','work',`
@@ -157,7 +158,7 @@ const destinations={
  settings:['Profile','','person']
 };
 const widgets={bpWeight:['Bodyweight','bpMass'],bpRecent:['Recent measurements','bpHistory'],bpTrend:['Measurement trends','bpHistory'],bpComplete:['Body Profile completeness','bpLengths'],hero:['Start or resume workout','work'],food:['Daily nutrition','nutrition'],week:['This week','calendar'],recent:['Recent workouts','work'],short:['Quick actions',''],muscles:['Muscle activity','load'],records:['Personal records','records'],goals:['Strength goals','goals'],plan:['Today’s meal plan','planner'],groceries:['Grocery list','groceries'],stats:['Training statistics','work']};
-const actions={log:['Workout','work','tab:log','train'],find:['Find exercise','work','add','find'],templates:['Templates','templates','tab:templates','list'],food:['Log food','nutrition','quickFood','plate'],scan:['Scan barcode','scan','quickScan','scan'],planner:['Meal plan','planner','tab:planner','cal'],trends:['Strength trends','graphs','tab:trends','graph'],guide:['Muscle Guide','guide','tab:guide','train'],plates:['Plates','plates','plates','train'],calendar:['Calendar','calendar','tab:calendar','cal'],goals:['Goals','goals','tab:goals','goal'],share:['Share','', 'tab:share','arrow'],backup:['Backup','','export','list']};
+const actions={lab:['Setbook Lab','lab','tab:lab','lab'],log:['Workout','work','tab:log','train'],find:['Find exercise','work','add','find'],templates:['Templates','templates','tab:templates','list'],food:['Log food','nutrition','quickFood','plate'],scan:['Scan barcode','scan','quickScan','scan'],planner:['Meal plan','planner','tab:planner','cal'],trends:['Strength trends','graphs','tab:trends','graph'],guide:['Muscle Guide','guide','tab:guide','train'],plates:['Plates','plates','plates','train'],calendar:['Calendar','calendar','tab:calendar','cal'],goals:['Goals','goals','tab:goals','goal'],share:['Share','', 'tab:share','arrow'],backup:['Backup','','export','list']};
 const lists={nav:destinations,dashboard:widgets,shortcuts:actions};
 for(const [key,items] of Object.entries(lists))for(const [id,[,dep]] of Object.entries(items))if(dep)(registry[dep][{nav:'navigation',dashboard:'widgets',shortcuts:'actions'}[key]]??=[]).push(id);
 const themes=['Setbook','Light','Dark','System','Black'],accents={Indigo:'#243bea',Blue:'#1059bd',Green:'#137442',Red:'#b22142',Purple:'#7431be',Orange:'#ad4505',Teal:'#006c73'};
@@ -165,7 +166,7 @@ const appearance={theme:themes,accent:Object.keys(accents),density:['Standard','
 const flags=['large','reduced','noIcons','compactCards','plainGraphs','resume'];
 function preset(mode='Standard'){
  const simple=mode==='Simple',food=mode==='Nutrition Only',full=mode==='Advanced',pro=full||mode==='Workout Only';
- return {mode,base:mode,features:Object.fromEntries(Object.values(registry).map(x=>[x.id,x.id.startsWith('bp')?!['bp','bpUse'].includes(x.id):x.presets.includes(mode)||(x.food&&x.id!=="nutrition")||(food&&!x.food&&x.id!=="work"&&x.presets.includes("Standard"))])),
+ return {mode,base:mode,features:Object.fromEntries(Object.values(registry).map(x=>[x.id,x.id==='bp'?pro:x.id.startsWith('bp')?x.id!=='bpUse':x.presets.includes(mode)||(x.food&&x.id!=="nutrition")||(food&&!x.food&&x.id!=="work"&&x.presets.includes("Standard"))])),
  nav:food?['home','nutrition','planner','foodStats','settings']:simple?['home','log','past','settings']:full?['home','log','nutrition','insights','guide']:['home','log','insights','guide','settings'],
  dashboard:food?['food','plan','groceries','short']:simple?['hero','recent']:['hero',...(full?['food']:[]),'week','recent','short',...(pro?['muscles','records','goals']:[])],
  shortcuts:food?['food','scan','planner','backup']:['find','guide','trends','goals'],pinned:[],collapsed:[],startup:'home',effort:pro?'RPE':'Off',...Object.fromEntries(Object.entries(appearance).map(([k,v])=>[k,v[0]]))}
@@ -179,7 +180,8 @@ function clean(raw){
  for(const [key,a] of Object.entries({...appearance,effort:['Off','RPE','RIR'],startup:[...Object.keys(destinations),'last','draft']}))if(a.includes(raw?.[key]))cfg[key]=raw[key];
  for(const key of flags)cfg[key]=raw?.[key]===true;
  for(const k of [...Object.keys(lists),'pinned','collapsed'])if(Array.isArray(raw?.[k]))cfg[k]=[...new Set(raw[k].filter(x=>typeof x==='string'&&Object.hasOwn(lists[k]||widgets,x)))].slice(0,k==='nav'?5:k==='shortcuts'?6:50);
- if(raw?.features?.lab===true&&raw.features.mechanics===undefined)for(const id of ['mechanics','motion','comparisonLab','mathLab'])cfg.features[id]=true;
+ if(raw?.features?.bp===undefined)cfg.features.bp=false;
+ if(cfg.features.lab&&raw?.features?.mechanics===undefined)for(const id of ['mechanics','motion','comparisonLab','mathLab'])cfg.features[id]=true;
  if(!cfg.nav.length)cfg.nav=['home','settings'];
  return cfg
 }
@@ -189,7 +191,7 @@ function init(value,fresh=false){
  if(fresh)current=preset();
  else if(old)current=clean(old.current||old);
  else{
-  current=preset('Advanced');current.mode='Custom';current.effort=value.settings?.effort||'Off';
+  current=preset('Advanced');current.features.bp=false;current.mode='Custom';current.effort=value.settings?.effort||'Off';
   current.features.celebrate=value.settings?.celebrate!==false;current.features.plateau=value.settings?.plateau!==false;
   current.dashboard=['hero',...(!value.nutrition?.hide?['food']:[]),'week','recent','short'];
   current=clean(current)
@@ -200,7 +202,7 @@ function init(value,fresh=false){
 const config=()=>state?.customization?.current||fallback,fallback=preset('Advanced');
 const enabled=id=>allowed(config(),id);
 const route={body:'bp',...Object.fromEntries(Object.entries(destinations).map(([k,v])=>[k,v[1]])),trends:'graphs',goals:'goals',load:'load',records:'records',reports:'reports',power:'standards'};
-const gates={analyze:'mechanics',labTools:'lab',importPlan:'templates',plates:'plates',replace:'subs',custom:'customLift',info:'info',browse:'guide',warm:'warmPlan',gym:'gym',preferences:'work',foodGoals:'foodGoals',foodInsights:'foodStats',foodSources:'nutrition',fromHistory:'templates',profile:'work',add:'work',recommend:'guide',start:'templates',day:'calendar',diary:'nutrition',quickFood:'nutrition',quickScan:'scan',tutorialSettings:'work'};
+const gates={rigTrends:'graphs',rig:'equipment',rigPast:'equipment',rigDirect:'equipment',rigNudge:'equipment',labPick:'mechanics',analyze:'mechanics',labTools:'lab',importPlan:'templates',plates:'plates',replace:'subs',custom:'customLift',info:'info',browse:'guide',warm:'warmPlan',gym:'gym',preferences:'work',foodGoals:'foodGoals',foodInsights:'foodStats',foodSources:'nutrition',fromHistory:'templates',profile:'work',add:'work',recommend:'guide',start:'templates',day:'calendar',diary:'nutrition',quickFood:'nutrition',quickScan:'scan',tutorialSettings:'work'};
 function command(key){
  const [a,b]=key.split(':');
  if(a.startsWith('bp'))return enabled('bp');
@@ -386,4 +388,5 @@ function setup(m){
 return {init,registry,enabled,config,command,route,nav,startup,appearanceFor,more,edit,setup,cards,labIds,visible,widgets,actions,preset,clean,allowed,lists}
 })();
 const feature=Customize.enabled;
+
 

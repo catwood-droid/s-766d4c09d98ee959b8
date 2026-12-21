@@ -31,7 +31,7 @@ function selectLift(id,v){return select(id,'Exercise',names().sort(),v)}
 function emptyDraft(){return state.edit==null&&JSON.stringify(state.draft.exercises)===JSON.stringify(fresh().exercises)}
 const effortText=s=>Customize.config().effort==='Off'?'':s.rpe!=null?'RPE '+s.rpe:s.rir!=null?'RIR '+s.rir:'';
 const visibleRecord=x=>(feature('max')||!x.label.startsWith('Best set estimate'))&&(feature('ratios')||!x.label.includes('bodyweight'));
-const showSet=(s,u)=>[s.side,s.band,setText(s,u),effortText(s),s.tested?'Tested max':'',feature('setNotes')&&s.note].filter(Boolean).join(' · ');
+const showSet=(s,u)=>[s.side,s.band,setText(s,u?Resistance.loadUnit(s,u):u),effortText(s),s.tested?'Tested max':'',feature('setNotes')&&s.note].filter(Boolean).join(' · ');
 function show(tab){
  if(!feature(Customize.route[tab]))tab='home';
 
@@ -158,8 +158,8 @@ function dashboard(){
 
 
 }
-function trainingTools(){
- return '<div class="workShortcuts">'+tool('tab:templates','Templates','list','soft')+tool('tab:past','History','clock')+extraTools('Tools',flex(act('plates','Plate calculator')+act('gym','Gym · '+(gym()?.name||'All'))),undefined,'toolbarFold')+'</div>'
+function trainingTools(){ 
+ return '<div class="workShortcuts">'+tool('tab:lab','Setbook Lab','lab','soft')+tool('tab:templates','Templates','list','soft')+tool('tab:past','History','clock')+extraTools('Tools',flex(act('plates','Plate calculator')+act('gym','Gym · '+(gym()?.name||'All'))),undefined,'toolbarFold')+'</div>'
 }
 
 const screens={
@@ -173,7 +173,7 @@ const screens={
  section('Training & sharing',[['gym','Gyms & equipment',gym()?.name||'All equipment'],['custom','Create custom exercise','Choose how to track a movement'],['tab:share','Share Setbook','QR code and link'],['tab:templates','Share a routine','Programs and template files'],['importPlan','Scan or Import Workout','Camera, image, file or text']])+
  section('Support',[['privacy','Privacy & analytics','Choose whether to share usage counts'],['helpMenu','Help & Tutorials','Replay a walkthrough'],['foodSources','Data Sources & Licenses','USDA, Open Food Facts and software']])+'</div>'),act('logout','Sign out'))
  },
- insights(){panel('Progress',cols(box('Training',sections([['tab:body','Body Profile','Review measurements and trends'],['tab:trends','Strength analytics','Graphs and exercise history'],['tab:past','Workout history','Edit, repeat or save a template'],['tab:calendar','Training calendar','Schedule and consistency'],['tab:records','Trophy room','Personal records']]))+box('Goals & insights',sections([['tab:goals','Goals','Track your next milestone'],['tab:load','Muscle load & volume','Muscle map and weekly targets'],['foodInsights','Nutrition insights','Intake, costs and training days'],['tab:power','Strength standards','Ratings, totals and DOTS']])) )+box('',sections([['tab:reports','Reports & year in review','Compare periods and export a report']])))}
+ insights(){panel('Progress',cols(box('Training',sections([['tab:lab','Setbook Lab','Analyze a set or explore a lift'],['tab:body','Body Profile','Review measurements and trends'],['tab:trends','Strength analytics','Graphs and exercise history'],['tab:past','Workout history','Edit, repeat or save a template'],['tab:calendar','Training calendar','Schedule and consistency'],['tab:records','Trophy room','Personal records']]))+box('Goals & insights',sections([['tab:goals','Goals','Track your next milestone'],['tab:load','Muscle load & volume','Muscle map and weekly targets'],['foodInsights','Nutrition insights','Intake, costs and training days'],['tab:power','Strength standards','Ratings, totals and DOTS']])) )+box('',sections([['tab:reports','Reports & year in review','Compare periods and export a report']])))}
 };
 const ruleDefaults=()=>({method:'Double',low:8,high:12,sets:3,increment:unit()==='lb'?5:2.5,percent:5,rir:2,timeStep:5,...prefs().rule});
 const methods=['Double','Linear','Percentage','Repetitions','Effort','Custom','Off'];
@@ -254,7 +254,7 @@ commands.replace=i=>picker(+i,'',true);
 function detail(index){
  const h=state.history[index];if(!h)return;
  const t=totals(h.exercises),prs=!feature('records')?[]:records(state.history,h.unit,state.profile).events.filter(x=>visibleRecord(x)&&x.i===+index&&x.old!=null);
- modal(h.title||pretty(h.date),note(pretty(h.date)+' · '+t.sets+' sets'+(feature('volume')?' · '+fmt(t.volume)+' '+h.unit:''))+(feature('notes')&&h.notes?note(h.notes):'')+h.exercises.map((e,j)=>box(e.name,(lookup(e.name)?act('analyze:past:'+index+':'+j,'Analyze in Lab','soft'):'')+note(e.sets.map(s=>showSet(s,h.unit)).join(' / '))+note([feature('gym')&&e.device,feature('exerciseNotes')&&e.notes,...(lookup(e.name)?.primary||[]).map(k=>mus[k].name)].filter(Boolean).join(' · ')))).join('')+prs.map(x=>note('★ '+x.name+' · '+x.label+' · '+fmt(x.v))).join('')+act('fromHistory:'+index,'Save as template','wide soft'))
+ modal(h.title||pretty(h.date),note(pretty(h.date)+' · '+t.sets+' sets'+(feature('volume')?' · '+fmt(t.volume)+' '+h.unit:''))+(feature('notes')&&h.notes?note(h.notes):'')+h.exercises.map((e,j)=>box(e.name,Machines.history(e,h.unit,index,j,true)+note([feature('gym')&&e.device,feature('exerciseNotes')&&e.notes,...(lookup(e.name)?.primary||[]).map(k=>mus[k].name)].filter(Boolean).join(' · ')))).join('')+prs.map(x=>note('★ '+x.name+' · '+x.label+' · '+fmt(x.v))).join('')+act('fromHistory:'+index,'Save as template','wide soft'))
 }
 commands.detail=detail;
 function draw(){
@@ -267,7 +267,7 @@ function draw(){
  $('clear').textContent=state.edit==null?'Reset draft':'Cancel edit';$('save').textContent=state.edit==null?'Save workout':'Save changes';
  $('sessionNotes').value=d.notes||'';$('sessionName').value=d.title||'';
  $('cards').innerHTML=d.exercises.map((ex,i)=>{
-   const e=lookup(ex.name),m=ex.sets[0].mode,devices=ex.device||'',previous=sessions(ex.name,devices,state.history.filter((h,j)=>j!==state.edit&&h.date<=(d.date||today()))),last=previous[0],rule={...ruleDefaults(),...state.rules?.[ex.name],...ex.rule},suggest=feature('progression')&&e&&planNext(e,previous,rule,gym(),unit(),state.draft.date||today());
+   const e=lookup(ex.name),m=ex.sets[0].mode,devices=ex.device||'',previous=sessions(ex.name,devices,state.history.filter((h,j)=>j!==state.edit&&h.date<=(d.date||today()))),last=previous[0],rule={...ruleDefaults(),...state.rules?.[ex.name],...ex.rule},suggest=!ex.sets.some(s=>s.rig)&&feature('progression')&&e&&planNext(e,previous,rule,gym(),unit(),state.draft.date||today());
    const effort=Customize.config().effort,side=e?.side==='Unilateral'||ex.sides,primary=m==='assist'?'Assist':m==='added'?'Added':m==='band'?'Band':'Load';
    const prev=feature('previous')&&last?`<div class="last"><small>Last · ${pretty(last.date)}</small><br>${esc(last.sets.map(s=>showSet(s,unit())).join(' / '))}</div>`:'';
    const targets=ex.target?note('Plan · '+ex.target):'';
@@ -277,12 +277,12 @@ function draw(){
      const eff=effort==='Off'?'Off':s.rpe!=null?'RPE':s.rir!=null?'RIR':effort;
      return `<div data-j="${j}" class="setBlock"><div class="row">
       <button ${!feature('warm')&&!s.warm?'disabled':''} class="${s.warm?'warm':''}" data-act="warm" aria-pressed="${s.warm}" aria-label="Warm-up set ${j+1}">${s.warm?'W':j+1}</button>
-      ${s.mode==='band'?'<input aria-label="Band set '+(j+1)+'" data-field="band" list="bands" maxlength="60" required value="'+esc(s.band||'')+'" placeholder="'+esc(planned.band||'Band')+'">':unladen(s.mode)?'<small>—</small>':`<input aria-label="Weight set ${j+1}" type="number" data-field="w" step="any" min="${s.mode==='assist'?0:.000001}" required max="100000" inputmode="decimal" value="${s.w??''}" placeholder="${(ex.plan||feature('weights')?planned.w:null)??'–'}">`}
+      ${s.mode==='band'?'<input aria-label="Band set '+(j+1)+'" data-field="band" list="bands" maxlength="60" required value="'+esc(s.band||'')+'" placeholder="'+esc(planned.band||'Band')+'">':unladen(s.mode)?'<small>—</small>':`<input aria-label="Weight set ${j+1}" type="number" data-field="w" step="any" min="${s.mode==='assist'?0:.000001}" required max="100000" inputmode="decimal" ${s.rig&&feature('equipment')?'readonly title="Use Equipment or Direct entry to edit"':''} value="${s.w??''}" placeholder="${(ex.plan||feature('weights')?planned.w:null)??'–'}">`}
       <input aria-label="${quantity(s)} set ${j+1}" type="number" data-field="r" min="1" required max="10000" inputmode="numeric" value="${s.r??''}" placeholder="${(ex.plan||feature('reps')?planned.r:null)??'–'}">
       <b id="m${i}-${j}"></b><button class="remove" data-act="remove" aria-label="Remove set ${j+1}">×</button></div>
       <div class="extras">${(side||s.side)&&feature('sides')?'<select data-field="side" aria-label="Side set '+(j+1)+'">'+opt([['','Both / unspecified'],'Left','Right'],s.side)+'</select>':''}
       ${eff&&eff!=='Off'&&!s.warm?`<label>${eff} <input type="number" min="${eff==='RPE'?1:0}" max="10" step=".5" inputmode="decimal" data-field="${eff.toLowerCase()}" value="${s[eff.toLowerCase()]??''}"></label>`:''}
-      ${feature("tested")&&!s.warm&&!s.mode?`<label class="test" ${s.r===1?'':'hidden'}><input type="checkbox" data-field="tested" ${s.tested?'checked':''}> Tested max</label>`:''}</div>${feature('setNotes')?`<input class="setNote wide" data-field="note" aria-label="Note for set ${j+1}" maxlength="180" placeholder="Set note (optional)" value="${esc(s.note||'')}">`:''}</div>`
+      ${feature("tested")&&!s.warm&&!s.mode?`<label class="test" ${s.r===1?'':'hidden'}><input type="checkbox" data-field="tested" ${s.tested?'checked':''}> Tested max</label>`:''}</div>${feature('setNotes')?`<input class="setNote wide" data-field="note" aria-label="Note for set ${j+1}" maxlength="180" placeholder="Set note (optional)" value="${esc(s.note||'')}">`:''}${Machines.row(ex,i,s,j)}</div>`
    }).join('');
    return `<article class="box"><div class="bar"><button class="lift" id="lift${i}" data-act="change" title="Change exercise">${esc(ex.name)}</button>${d.exercises.length>1?'<button data-act="drop" class="link" aria-label="Remove exercise">×</button>':''}</div>
    <small>${esc([feature('supersets')&&ex.pair?'Superset '+ex.pair:'',feature('gym')&&devices,m?modes[m]:entryHint(ex)].filter(Boolean).join(' · '))}</small>${prev}${targets}${offer}
@@ -290,7 +290,8 @@ function draw(){
    <div class="line setactions"><button class="soft" data-act="add">＋ Add set</button><button data-act="repeat">Repeat last</button></div>
    <div class="result" id="r${i}"></div>
    ${feature('exerciseNotes')&&ex.notes?note(ex.notes):''}
-   ${extraTools('Exercise tools',flex((!unladen(m)&&m!=='assist'?((e?.tools.includes('Barbell')||e?.tools.includes('Smith machine')||!e?act('plates:'+i,'Plates','soft'):'')+(hasReps(m)?act('warm:'+i,'Warm-up','soft'):'')):'')+act('replace:'+i,'Replace exercise')+(e?act('info:'+i,'Guide'):'')+(e?act('analyze:draft:'+i,'Analyze in Lab','soft'):'')+act('options:'+i,'Set options')))} </article>`
+   ${e?act('analyze:draft:'+i,'Analyze in Setbook Lab','soft wide'):''}
+   ${extraTools('Exercise tools',flex((!unladen(m)&&m!=='assist'?((e?.tools.includes('Barbell')||e?.tools.includes('Smith machine')||!e?act('plates:'+i,'Plates','soft'):'')+(hasReps(m)?act('warm:'+i,'Warm-up','soft'):'')):'')+act('replace:'+i,'Replace exercise')+(e?act('info:'+i,'Guide'):'')+act('options:'+i,'Set options')+'<button type="button" data-act="duplicate">Duplicate exercise</button>'+(i?'<button type="button" data-act="up">Move up</button>':'')+(i+1<d.exercises.length?'<button type="button" data-act="down">Move down</button>':'')))} </article>`
  }).join('');
  $('bands').innerHTML=opt((gym()?.bands||'Light,Medium,Heavy').split(','));
  Array.from($('cards').children).forEach((card,i)=>{
@@ -298,12 +299,13 @@ function draw(){
   card.oninput=ev=>{
    const input=ev.target,f=input.dataset.field;if(!f)return;
    const row=input.closest('.setBlock'),s=e.sets[row.dataset.j];
+   if(f==='w'&&s.rig)delete s.rig;
    if(input.type==='checkbox')s[f]=input.checked;
    else if(!input.value&&['rpe','rir','side'].includes(f))delete s[f];
    else s[f]=input.type==='number'?(input.value===''?null:input.valueAsNumber):input.value;
    if(['w','r','band'].includes(f)&&input.value)Usage.beginWorkout();
    if(f==='r'&&row.querySelector('.test')){row.querySelector('.test').hidden=s.r!==1;if(s.r!==1){delete s.tested;row.querySelector('.test input').checked=false}}
-   refresh()
+   refresh(i)
   };
   card.onclick=ev=>{
    const a=ev.target.dataset.act,j=+(ev.target.closest('.setBlock')?.dataset.j??0);
@@ -311,6 +313,9 @@ function draw(){
    if(a==='change')return picker(i);
    if(a==='drop')return ask('Remove exercise?',esc(e.name)+' and its sets will leave the draft.','Remove',()=>{d.exercises.splice(i,1);draw()});
    if(a==='add')e.sets.push(blank(e.sets[0].mode));
+   if(a==='up'&&i)d.exercises.splice(i-1,0,d.exercises.splice(i,1)[0]);
+   if(a==='down'&&i+1<d.exercises.length)d.exercises.splice(i+1,0,d.exercises.splice(i,1)[0]);
+   if(a==='duplicate')d.exercises.splice(i+1,0,structuredClone(e));
    if(a==='repeat'){const s={...e.sets.at(-1)};delete s.tested;delete s.note;e.sets.push(s)}
    if(a==='remove'){const mode=e.sets[0].mode;e.sets.splice(j,1);if(!e.sets.length)e.sets.push(blank(mode))}
    if(a==='warm'){e.sets[j].warm=!e.sets[j].warm;delete e.sets[j].tested}
@@ -321,7 +326,7 @@ function draw(){
 }
 function changeUnit(u){
  const d=state.draft,old=d.unit;
- for(const ex of d.exercises){for(const s of [...ex.sets,...(ex.plan||[])])if(s.w!=null)s.w=convert(s.w,old,u);if(ex.rule?.increment)ex.rule.increment=convert(ex.rule.increment,old,u)}
+ for(const ex of d.exercises){for(const s of [...ex.sets,...(ex.plan||[])])if(s.w!=null)s.w=s.rig?convert(Resistance.calc(s.rig).value,s.rig.u,u):convert(s.w,old,u);if(ex.rule?.increment)ex.rule.increment=convert(ex.rule.increment,old,u)}
  for(const r of [prefs().rule,...all(state.rules||{})])if(r?.increment)r.increment=convert(r.increment,old,u);
  d.unit=u
 }
@@ -352,4 +357,5 @@ function showCelebration(events){
  modal('New personal record',`<div class="hero award"><div class="label">★ ${prs.length} new bests</div><strong>${esc(prs[0].name)}</strong>${esc(prs[0].label)} · ${fmt(prs[0].v)}<p>Previous · ${fmt(prs[0].old)}   /   Change · ${fmt(prs[0].v-prs[0].old)}</p></div>`+act('trophies','View records →','primary wide'))
 }
 commands.trophies=()=>{closeDialog();goTab('records')};
+
 

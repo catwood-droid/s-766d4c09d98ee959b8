@@ -8,29 +8,30 @@ function validDate(d){
 }
 const key=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
 const standard=name=>Library.find(name);
-const validSet=s=>s && Number.isFinite(s.w) && (s.mode===undefined||Object.hasOwn(modes,s.mode)) &&
+const validSet=s=>s && Number.isFinite(s.w) && (!s.rig||Resistance.valid(s.rig)) && (s.mode===undefined||Object.hasOwn(modes,s.mode)) &&
   (unladen(s.mode)?s.w===0:s.mode==='assist'?s.w>=0:s.w>0) && (s.mode!=='band'||typeof s.band==='string'&&s.band.trim().length>0&&s.band.length<=60) && s.w<=100000 &&
   Number.isInteger(s.r) && s.r>=1 && s.r<=10000 && typeof s.warm==='boolean';
 function setMax(s){
-  if(!validSet(s)||s.mode||s.warm||s.r>12)return null;
+  if(!validSet(s)||s.rig&&!['total','hand'].includes(s.rig.log)||s.mode||s.warm||s.r>12)return null;
   if(s.r===1)return s.w;
   return s.w*((1+s.r/30)+36/(37-s.r))/2;
 }
 function totals(exercises){
   const t={sets:0,reps:0,volume:0};
-  for(const e of exercises)for(const s of e.sets)if(validSet(s)){
-    t.sets++;if(!hasReps(s.mode))continue;t.reps+=s.r;if(s.mode!=='assist')t.volume+=s.w*s.r;
+  for(const e of exercises)for(const s of e.sets)if(validSet(s)&&!s.warm){
+    t.sets++;if(!hasReps(s.mode))continue;t.reps+=s.r;if(s.mode!=='assist'&&s.rig?.log!=='force')t.volume+=s.w*s.r;
   }
   return t;
 }
 // Each date contributes one combined observation per lift. Keep the calculation
 // stable when a training day was split across multiple saved workouts.
-function estimate(history,name,date,unit){
+function estimate(history,name,date,unit,station=''){
   const days=new Map();
   for(const h of history){
     const age=dayNumber(date)-dayNumber(h.date);
     if(age<0||age>89)continue;
     for(const ex of h.exercises)if(key(ex.name)===key(name))for(const s of ex.sets){
+      if((s.rig?Resistance.station(s.rig):'')!==station)continue;
       const max=setMax(s);
       if(!max)continue;
       if(!days.has(age))days.set(age,[]);
@@ -68,10 +69,11 @@ function validWorkout(h){
   return h && validDate(h.date) && ['lb','kg'].includes(h.unit) &&
     Array.isArray(h.exercises) && h.exercises.length>0 && h.exercises.every(e=>
       e && typeof e.name==='string' && e.name.trim().length && e.name.length<=80 &&
-      Array.isArray(e.sets) && e.sets.length && e.sets.every(validSet));
+      Array.isArray(e.sets) && e.sets.length && e.sets.every(s=>validSet(s)&&(!s.rig||Resistance.matches(s,h.unit))));
 }
 function validProfile(p){
   return p===null||!!p&&Number.isInteger(p.age)&&p.age>=15&&p.age<=90&&
     [0,1].includes(p.group)&&Number.isFinite(p.lb)&&p.lb>0&&p.lb<3000;
 }
+
 

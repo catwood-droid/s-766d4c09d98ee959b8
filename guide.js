@@ -118,7 +118,7 @@ const Guide=(()=>{
  function performance(e){if(!feature('previous'))return '';
    const u=state.draft.unit,history=[];
    for(const x of state.history){
-     const ex=x.exercises.filter(a=>find(a.name)===e&&(!machine(e)||(a.device||'')===apparatus(e)));
+     const ex=x.exercises.map(a=>({...a,sets:a.sets.filter(s=>!s.rig)})).filter(a=>a.sets.length&&find(a.name)===e&&(!machine(e)||(a.device||'')===apparatus(e)));
      if(ex.length)history.push({...x,exercises:ex.map(a=>({...a,name:e.name}))})
    }
    if(!history.length)return '';
@@ -148,7 +148,7 @@ const Guide=(()=>{
      '<div class="role"><i style="background:'+colors[i]+'"></i><div><b>'+name+'</b><br>'+ids.map(k=>btn('muscle:'+k,esc(label(k)),'link')).join(' ')+(i===1&&!ids.length?'<small>No other major target listed</small>':'')+'</div></div>').join('');
    const [grade,note,ref]=e.evidence;
    return '<div class="guideGrid"><div>'+wrap('<div class="bar">'+hint(g.name+' / '+e.movement)+favorite(e)+'</div>'+h(e.name,1)+'<p>'+esc(e.tools.join(' · '))+' · '+e.difficulty+'</p>'+
-   (exists(e)?btn('workout','In workout · Open draft →','primary wide'):btn('add:'+e.id,'＋ Add to Workout','primary wide'))+(feature('illustrations')?mini(null,e):'')+'<div class="legend">'+legend+'</div><small>Colors show roles in approximate surface regions. Overlaps show the main role. Deep structures are listed by name. Colors do not measure activation.</small>')+performance(e)+'</div><div>'+
+   (exists(e)?btn('workout','In workout · Open draft →','primary wide'):btn('add:'+e.id,'＋ Add to Workout','primary wide'))+act('labPick:'+e.id,'Analyze in Setbook Lab','soft wide')+(feature('illustrations')?mini(null,e):'')+'<div class="legend">'+legend+'</div><small>Colors show roles in approximate surface regions. Overlaps show the main role. Deep structures are listed by name. Colors do not measure activation.</small>')+performance(e)+'</div><div>'+
    (feature('instructions')?wrap(h('How to perform it')+'<ol>'+e.instructions.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ol><div class="tip">'+hint('Technique cue')+esc(e.cue)+'</div>'+facts([...(feature('mistakes')?[['Avoid',e.error]]:[]),['Safety',e.safety],['Movement',e.kind+' · '+e.side+' · '+e.movement],['Joint action',e.action],...(e.aliases.length?[['Also called',e.aliases.join(', ')]]:[])])):'')+
    (feature('science')?wrap(h('Targeting & evidence',3)+'<p><b>'+grade+'</b> · '+esc(note)+'</p><p>'+esc(g.myth)+'</p>'+refs(ref,g.ref)):'')+
    (feature('alternatives')?wrap(h('Alternatives',3)+e.alternatives.map(id=>row(E[id])).join('')):'')+'</div></div>'
@@ -222,3 +222,4 @@ const Guide=(()=>{
  }
  return {reset,draw,performance,body,browse:id=>go('list',G[id]?id:'',{muscle:M[id]?id:''}),open:id=>go('exercise',id)}
 })();
+

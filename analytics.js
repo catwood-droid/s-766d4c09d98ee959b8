@@ -1,5 +1,4 @@
 'use strict';
-// Advanced consent on the public landing screen only. All private views use opt-in.
 // Run the tag only in the empty visit document. No app UI, inputs or private routes.
 function setbookTag(){
  const id='G-XEH5CCFVB1',url='https://catwood-droid.github.io/s-766d4c09d98ee959b8/';
@@ -8,7 +7,7 @@ function setbookTag(){
  // Bind the dedicated port once, only to this frame's same-origin parent.
  let channel;
  window.addEventListener('message',e=>{
-  if(channel||e.source!==parent||e.origin!==location.origin||e.data?.op!=='start'||!e.ports?.[0])return;
+  if(channel||e.source!==parent||e.origin!==location.origin||e.data?.op!=='start'||!e.data.device||!e.ports?.[0])return;
   channel=e.ports[0];channel.onmessage=event=>receive(event.data);
   start(e.data)
  });
@@ -26,7 +25,8 @@ function setbookTag(){
     }catch{}
     return result
    };
-   tag('consent','default',{analytics_storage:m.device?'granted':'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+   tag('consent','default',{analytics_storage:'denied',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+   tag('consent','update',{analytics_storage:'granted'});
    // Set each default before js as well as config. The stream can fire at initialization.
    for(const [key,value] of Object.entries({
     send_page_view:false,ads_data_redaction:true,allow_google_signals:false,allow_ad_personalization_signals:false,
@@ -42,10 +42,8 @@ function setbookTag(){
    document.head.append(el)
  }
  function receive(m){
-  if(m.op==='grant'){
-   tag('set','client_id',m.device);tag('consent','update',{analytics_storage:'granted'})
-  }else if(m.op==='event'){
-   tag('event',m.name,{...m.params,send_to:id});channel.postMessage('queued')
+  if(m.op==='event'){
+   tag('event',m.name,{...m.params,send_to:id});channel.postMessage({queued:m.name})
   }
   else if(m.op==='off'){window['ga-disable-'+id]=true;channel.close()}
  }
@@ -54,13 +52,13 @@ if(document.documentElement?.id==='setbook-visit'){
  if(window.parent!==window&&location.origin==='https://catwood-droid.github.io'&&location.pathname==='/s-766d4c09d98ee959b8/visit.html'&&!location.search&&!location.hash)setbookTag()
 }else globalThis.SetbookUsage=(()=>{
  const events=new Set(('existing_account_seen logout backup_created backup_restored session_restored app_installed '+
- 'workout_started workout_completed exercise_added template_created template_used plate_calculator_used warmup_generator_used exercise_substitution_used '+
- 'nutrition_opened food_logged barcode_used custom_food_created recipe_created meal_plan_created grocery_list_generated '+
+ 'workout_started workout_completed exercise_added template_created template_used equipment_calculator_used plate_calculator_used warmup_generator_used exercise_substitution_used '+
+
  'muscle_guide_opened body_map_used setbook_lab_opened lab_analysis_completed exercise_comparison_used progress_opened report_generated calendar_opened '+
- 'customization_opened dashboard_edited navigation_customized settings_restored tutorial_started tutorial_completed tutorial_skipped tutorial_replayed '+
+ 'customization_opened dashboard_edited navigation_customized settings_restored tutorial_started tutorial_complete tutorial_skipped tutorial_replayed '+
  'share_opened qr_viewed link_copied share_initiated template_share_initiated').split(' '));
- const pages={groceries:'Groceries',home:'Home',log:'Workout',nutrition:'Diary',planner:'Planner',recipes:'Recipes',foodStats:'Insights',insights:'Progress',guide:'Guide',lab:'Lab',settings:'Profile',past:'History',trends:'Graphs',reports:'Reports',records:'Records',goals:'Goals',calendar:'Calendar',share:'Share',templates:'Templates',load:'Load',power:'Standards'};
- const opens={nutrition:'nutrition_opened',guide:'muscle_guide_opened',lab:'setbook_lab_opened',insights:'progress_opened',calendar:'calendar_opened',share:'share_opened'};
+ const pages={app:'Setbook',home:'Home',log:'Workout',insights:'Progress',guide:'Guide',lab:'Lab',settings:'Profile',past:'History',trends:'Graphs',reports:'Reports',records:'Records',goals:'Goals',calendar:'Calendar',share:'Share',templates:'Templates',load:'Load',power:'Standards'};
+ const opens={guide:'muscle_guide_opened',lab:'setbook_lab_opened',insights:'progress_opened',calendar:'calendar_opened',share:'share_opened'};
  const consentKey='setbook:metrics:permission:v1';
  const restricted=()=>navigator.globalPrivacyControl===true||navigator.doNotTrack==='1';
  function decision(){try{return localStorage.getItem(consentKey)}catch{return 'no'}}
@@ -72,13 +70,15 @@ if(document.documentElement?.id==='setbook-visit'){
  }
  const key='setbook:metrics:device:v1',origin='https://catwood-droid.github.io',root='/s-766d4c09d98ee959b8/';
  let frame,ready=false,last='',queue=[],timer,source='',active=false,granted=false,landingSent=false;
- const policy='Before a choice, the public screen can send a cookieless page view to Google. Declining stops further requests. Optional Google Analytics uses a random browser identifier, device information, approximate location derived from IP and generic feature events. Google receives the network request. No account identity, workout values, searches, ingredients, personal details or notes are included. Advertising signals are disabled. Change your choice in Profile at any time. Your encrypted account works either way.';
+ const policy='Google Analytics stays off until you allow it. Optional Google Analytics uses a random browser identifier, device information, approximate location derived from IP and generic feature events. Google receives the network request. No account identity, workout values, searches, ingredients, personal details or notes are included. Advertising signals are disabled. Change your choice in Profile at any time. Your encrypted account works either way.';
  function normalize(value,method){
   const a=value.reporting,valid=a?.version===1&&['new','existing','restored'].includes(a.cohort);
-  value.reporting={version:1,cohort:method==='new'?'new':valid?a.cohort:method==='restore'?'restored':'existing',
+  value.reporting={version:1,cohort:method==='restore'?'restored':method==='new'?'new':valid?a.cohort:'existing',
+   dispatch:method==='restore'?'excluded':valid&&a.counted?'dispatched':valid&&['pending','failed','excluded'].includes(a.dispatch)?a.dispatch:method==='new'||!valid||a.cohort==='existing'?'pending':'excluded',
    counted:valid&&a.counted===true,choice:method!=='restore'&&valid&&['yes','no'].includes(a.choice)?a.choice:null};
  }
  function params(name,v){
+  if(name==='setbook_open'&&['cold_start','foreground_return'].includes(v))return {open_type:v};
   if(events.has(name))return {};
   if(name==='login'&&['password','pin'].includes(v))return {method:v};
   if(name==='sign_up'&&v==='local_account')return {method:v};
@@ -112,18 +112,48 @@ if(document.documentElement?.id==='setbook-visit'){
   connection=value;
   const label=$('usageConnection');if(label)label.textContent=describe()
  }
- function send(m){try{port?.postMessage(m)}catch{status('unavailable')}}
+ let cold=false,away=null,lastEvent='',lastTime='',pageSent=false,accountSent=false,inFlight=0;
+ function send(m){
+  try{if(!port)return false;port.postMessage(m);if(m.op==='event')inFlight++;return true}
+  catch{status('unavailable');return false}
+ }
+ function opening(){
+  if(!active||!session||session.demo||document.hidden)return;
+  if(!cold){cold=true;track('setbook_open','cold_start')}
+  else if(away!==null&&Date.now()-away>=30000)track('setbook_open','foreground_return');
+  away=null
+ }
+ const hide=()=>{if(active&&session&&!session.demo)away??=Date.now()};
+ document.addEventListener?.('visibilitychange',()=>document.hidden?hide():opening());
+ window.addEventListener('pagehide',hide);
+ window.addEventListener('pageshow',opening);
+ window.addEventListener('online',()=>{if(session&&!session.demo&&!active&&state?.reporting?.choice==='yes'&&decision()!=='no'){launch();screen(page);opening()}});
+ function diagnostic(){
+  const rows=[['Measurement ID','G-XEH5CCFVB1'],['Account choice',state?.reporting?.choice||'Undecided'],['Browser',restricted()?'Restricted':decision()||'Undecided'],['Production URL',official()?'Yes':'No'],['Tag loaded',ready?'Yes':'Unconfirmed'],['Page view passed to tag',pageSent?'Yes':'No'],['Pending events',queue.length+inFlight],['Account event',state?.reporting?.dispatch||'Unknown'],['Last tag handoff',lastEvent||'None'],['Local time',lastTime||'—'],['Connection',describe()],['Google receipt','Unconfirmed']];
+  return rows.map(([k,v])=>'<p>'+esc(k)+' · '+esc(v)+'</p>').join('')
+ }
+ const official=()=>location.origin===origin&&[root,root+'index.html'].includes(location.pathname);
+ const debug=()=>{try{return sessionStorage.getItem('setbook:diagnostics')==='on'}catch{return false}};
+ function dispatchState(value){
+  const a=state?.reporting;if(!a||session?.demo||a.counted||a.dispatch==='excluded'||a.dispatch===value)return;
+  const old=a.dispatch;a.dispatch=value;a.counted=value==='dispatched';
+  if(!persist()){a.dispatch=old;a.counted=false}
+ }
  function track(name,value){
-  if(!active||!granted||!session||session.demo||state.reporting?.choice!=='yes')return;
+  if(restricted()||navigator.onLine===false||!active||!granted||!session||session.demo||state.reporting?.choice!=='yes')return;
   const fields=params(name,value);if(!fields)return;
   const message={op:'event',name,params:fields};
   if(ready)send(message);else if(queue.length<64)queue.push(message)
  }
  function screen(id){
-  if(!active||!granted||last===id||!Object.hasOwn(pages,id))return;
+  if(!active||!granted)return;
+  if(!Object.hasOwn(pages,id)){if(last)return;id='app'}
+  if(last===id)return;
   last=id;track('page_view',id);if(opens[id])track(opens[id]);if(id==='share')track('qr_viewed')
  }
  function stop(clear=false,reason='idle'){
+  if(['blocked','timeout','unavailable'].includes(reason)&&state?.reporting?.choice==='yes')dispatchState('failed');
+  lastEvent=lastTime='';inFlight=0;pageSent=accountSent=false;away=null;landingSent=false;
   active=false;granted=false;ready=false;last='';queue=[];clearTimeout(timer);
   send({op:'off'});port?.close();port=null;frame?.remove();frame=null;status(reason);
   if(clear){
@@ -131,16 +161,11 @@ if(document.documentElement?.id==='setbook-visit'){
    for(const k of ['sb23_ga','sb23_ga_XEH5CCFVB1'])try{document.cookie=k+'=; Max-Age=0; Path='+root+'; SameSite=Lax; Secure'}catch{}
   }
  }
- function launch(allow=true){
-  if(session?.demo||restricted())return;
-  if(location.origin!==origin||![root,root+'index.html'].includes(location.pathname)){status('local');return}
+ function launch(){
+  if(active||session?.demo||restricted()||decision()==='no'||(session?state.reporting.choice!=='yes':decision()!=='yes')||navigator.onLine===false)return;
+  if(!official()){status('local');return}
   try{
-   if(active){
-    if(allow&&!granted){granted=true;const m={op:'grant',device:identifier()};if(ready)send(m);else queue.unshift(m)}
-    return
-   }
-   const device=allow?identifier():null;
-   granted=allow;
+   const device=identifier();granted=true;
    frame=document.createElement('iframe');frame.title='Optional usage analytics';
    frame.setAttribute('aria-hidden','true');frame.setAttribute('credentialless','');frame.tabIndex=-1;
    frame.style.cssText='position:fixed;width:300px;height:150px;left:-450px;top:0;opacity:0;pointer-events:none;border:0';
@@ -156,7 +181,12 @@ if(document.documentElement?.id==='setbook-visit'){
       if(e.data==='blocked'){stop(false,'blocked');return}
       if(e.data==='ready'&&!ready){ready=true;clearTimeout(timer);status('ready');flush();return}
       if(!ready)return;
-      if(e.data==='queued'&&connection==='ready')status('queued');
+      if(e.data?.queued){
+       inFlight=Math.max(0,inFlight-1);lastEvent=e.data.queued;lastTime=new Date().toLocaleTimeString();
+       if(lastEvent==='page_view')pageSent=true;
+       if(accountSent&&['sign_up','existing_account_seen'].includes(lastEvent))dispatchState('dispatched');
+       if(connection==='ready')status('queued')
+      }
       if(['failed','opaque','response'].includes(e.data))status(e.data)
      };
      owned.contentWindow.postMessage({op:'start',device},location.origin,[link.port2])
@@ -169,13 +199,11 @@ if(document.documentElement?.id==='setbook-visit'){
  }
  function flush(){
   const a=state?.reporting;
-  while(queue.length&&queue[0].op==='grant')send(queue.shift());
-  if(granted&&a&&a.choice==='yes'&&!a.counted&&source!=='restore'&&(a.cohort==='existing'||a.cohort==='new'&&source==='new')){
-   a.counted=true;
-   if(persist()){if(a.cohort==='existing')track('existing_account_seen');else track('sign_up','local_account')}
-   else a.counted=false
+  for(const m of queue)send(m);queue=[];
+  if(granted&&!accountSent&&a?.choice==='yes'&&!a.counted&&a.dispatch!=='excluded'&&a.cohort!=='restored'){
+   accountSent=true;
+   if(a.cohort==='existing')track('existing_account_seen');else track('sign_up','local_account')
   }
-  for(const m of queue)send(m);queue=[]
  }
  window.addEventListener('storage',e=>{if((e.key===key||e.key===null)&&!e.newValue||e.key===consentKey&&e.newValue==='no')stop()});
  window.addEventListener('appinstalled',()=>track('app_installed'));
@@ -193,13 +221,16 @@ if(document.documentElement?.id==='setbook-visit'){
   $('visitorManage').onclick=()=>{$('visitorChoices').hidden=false;$('visitorManage').hidden=true};
   for(const b of banner.querySelectorAll('[data-visitor]'))b.onclick=()=>{
    const v=b.dataset.visitor;
-   remember(v);if(v==='no')stop(true);else launch(true);
+   remember(v);if(v==='no')stop(true);else visitorView();
    $('visitorChoices').hidden=true;$('visitorManage').hidden=false
   };
-  if(saved!=='no'&&!landingSent){
-   launch(saved==='yes');
-   if(active){landingSent=true;queue.push({op:'event',name:'page_view',params:{page_title:'Setbook',page_location:origin+root,page_referrer:''}})}
-  }
+  if(saved==='yes')visitorView()
+ }
+ function visitorView(){
+  launch();if(!active||landingSent)return;
+  landingSent=true;
+  const ev={op:'event',name:'page_view',params:{page_title:'Setbook',page_location:origin+root,page_referrer:''}};
+  if(ready)send(ev);else queue.push(ev)
  }
  function attach(method){
   if(session.demo)return;
@@ -210,26 +241,27 @@ if(document.documentElement?.id==='setbook-visit'){
   if(!choice&&decision()==='yes'&&method!=='restore')choice='yes';
   if(choice!==state.reporting.choice){state.reporting.choice=choice;persist()}
   banner.hidden=!!choice;
-  if(choice==='yes'){launch();if(ready)flush();entered(method)}else{if(method==='new'||choice==='no')source='';stop(choice==='no')}
+  if(choice==='no')dispatchState('excluded');
+  if(choice==='yes'){launch();if(ready)flush();entered(method);opening()}else{stop(choice==='no')}
  }
  function set(choice){
   if(!session||session.demo)return;
   const a=state.reporting,prior=a.choice;
   if(choice==='yes'&&restricted()){toast('Analytics blocked by browser privacy settings');return}
-  if(choice==='no'){source='';remember('no');stop(true)}
+  if(choice==='no'){source='';remember('no');stop(true);dispatchState('excluded')}
   a.choice=choice;
   if(!persist()){a.choice=choice==='no'?'no':prior;toast('Could not save privacy preference. Check storage.');return}
   remember(choice);$('usageBanner').hidden=true;
   if(choice==='yes'&&(!active||prior!=='yes')){
    launch();
-   if(!prior&&source==='restore')entered('restore');
-   screen(page)
+   if(!prior)entered(source);
+   screen(page);opening()
   }
   if($('modal').open)closeDialog();
   toast(choice==='yes'?'Optional analytics allowed':'Optional analytics off')
  }
  function privacy(){
-  modal('Privacy & analytics',(session.demo?'':'<p><strong>Connection · 2.4</strong><br><span role="status" id="usageConnection">'+esc(describe())+'</span></p>')+note(policy)+note('Your browser remembers this choice. An account that declined stays off until you re-enable it. Restoring a backup asks again. Turning analytics off removes the local analytics identifier and stops future events. Earlier reports remain with Google.')+
+  modal('Privacy & analytics',(session.demo?'':'<p><strong>Connection · 2.5</strong><br><span role="status" id="usageConnection">'+esc(describe())+'</span></p>')+(debug()?'<details><summary>Local analytics diagnostics</summary>'+diagnostic()+'</details>':'')+note(policy)+note('Your browser remembers this choice. An account that declined stays off until you re-enable it. Restoring a backup asks again. Turning analytics off removes the local analytics identifier and stops future events. Earlier reports remain with Google.')+
     note('Setbook stores records locally. Searching packaged products sends the query or barcode to Open Food Facts. Backups and shared files go where you choose.')+
     '<p><a target="_blank" rel="noopener noreferrer" href="https://policies.google.com/privacy">Google privacy policy ↗</a></p>'+
     (session.demo?note('Analytics are off in the demo.'):note('Analytics · '+(state.reporting.choice==='yes'?'Allowed':'Off'))+flex(act('analyticsYes','Allow analytics','soft')+act('analyticsNo','No thanks / turn off','soft'))))
@@ -239,5 +271,6 @@ if(document.documentElement?.id==='setbook-visit'){
   state.draft.startedUsage=true;track('workout_started')
  }
  Object.assign(commands,{privacy,analyticsYes:()=>set('yes'),analyticsNo:()=>set('no')});
- return {normalize,landing,attach,track,screen,stop,beginWorkout,params,events}
+ return {diagnostic,normalize,landing,attach,track,screen,stop,beginWorkout,params,events}
 })();
+

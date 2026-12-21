@@ -102,7 +102,7 @@ function demo(){
   $('tryResults').innerHTML=matches.map(e=>next('★ '+e.name)).join('')||note('Try bench, curl or row.')
  }
 }
-function done(t){if(!remember(true))return;if(!solo){Usage.track('tutorial_step_completed',sequence().length);Usage.track('tutorial_completed')}closeDialog();if(t==='diary')Nutrition.open(today(),0);else goTab(t||page)}
+function done(t){if(!remember(true))return;if(!solo){Usage.track('tutorial_step_completed',sequence().length);Usage.track('tutorial_complete')}closeDialog();if(t==='diary')Nutrition.open(today(),0);else goTab(t||page)}
 function menu(){modal('Help & Tutorials',act('tour','Complete Setbook walkthrough','primary wide')+sections([3,4,5,6,11,7,12,13,14,8,10,1,9].filter(relevant).map(i=>['lesson:'+i,lessons[i][0],i===7?'Recipes, saved meals and planning':'Interactive tutorial']))+flex(act('privacy','Analytics & privacy')+(feature('planner')?act('lesson:7','How to plan meals'):'')+act('lesson:9','Back up and restore'))+Object.keys(topics).map(k=>act('learn:'+k,'ⓘ '+topics[k][0],'link')).join(''))}
 Object.assign(commands,{helpMenu:menu,tour:()=>open(),lesson:i=>open(i,true),tutorialSettings:()=>open(2,true),demo,
  tourNext(){if(!solo)Usage.track('tutorial_step_completed',sequence().indexOf(step)+1);if(step===2){
@@ -122,3 +122,4 @@ Object.assign(commands,{helpMenu:menu,tour:()=>open(),lesson:i=>open(i,true),tut
 });
 return {welcome,open,resume(){const p=state.onboarding;if(p?.v===1&&!p.completed&&!p.skipped&&Number.isInteger(p.index)&&p.index>=0&&(p.index<10||p.index===13))open(relevant(p.index)?p.index:9,false,true)}}
 })();
+

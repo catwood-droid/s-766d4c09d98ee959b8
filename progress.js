@@ -29,7 +29,7 @@ function graph(points,label){
 document.addEventListener('keydown',ev=>{if(ev.target.matches?.('svg [data-do]')&&['Enter',' '].includes(ev.key)){ev.preventDefault();ev.target.dispatchEvent(new MouseEvent('click',{bubbles:true}))}});
 function strengthSeries(rows,name,u){
  const h=rows.map(r=>({date:r.date,unit:u,exercises:[{name,sets:r.sets}]}));
- return rows.filter(r=>r.sets.some(setMax)).map(r=>({date:r.date,i:r.i,v:estimate(h,name,r.date,u).max})).reverse()
+ return rows.filter(r=>r.sets.some(setMax)).map(r=>({date:r.date,i:r.i,v:estimate(h,name,r.date,u,r.sets[0].rig?Resistance.station(r.sets[0].rig):'').max})).reverse()
 }
 function plateau(rows){
  if(!feature('plateau'))return '';
@@ -48,10 +48,11 @@ function trends(){
  $('range').innerHTML=opt(names,names.includes(currentLift)?currentLift:names[0]);
  function setup(){
  const name=currentLift=val('range'),e=lookup(name),rows=sessions(name),u=unit(),devices=uniq(rows.map(r=>r.ex.device||''));
- $('results').innerHTML=box('Analysis',`<div id="graphForm">${select('station','Station',devices.map(n=>[n,n||'Unspecified']),devices[0])}<div id="metricChoice"></div>${dateInputs(spanChoices)}</div>`)+'<div id="analysis"></div>';
+ $('results').innerHTML=box('Analysis',`<div id="graphForm">${select('station','Station',devices.map(n=>[n,rows.find(r=>r.ex.device===n)?.ex.deviceLabel||n||'Unspecified']),devices[0])}<div id="metricChoice"></div>${dateInputs(spanChoices)}</div>`)+'<div id="analysis"></div>';
  function render(renew=false){
  const a=rows.filter(r=>(r.ex.device||'')===val('station')),sets=a.flatMap(r=>r.sets),m=sets[0]?.mode,caps=e?.capabilities;
- const weighted=caps?caps.weightRecords:!unladen(m),canMax=feature('max')&&(caps?.estimated1RM??!m),volume=feature('volumeChart')&&(caps?.volume??weighted);
+ const force=sets[0]?.rig?.log==='force',label=force?Resistance.fu(u):u;
+ const weighted=caps?caps.weightRecords:!unladen(m),canMax=!force&&feature('max')&&(!sets[0]?.rig||['hand','total'].includes(sets[0].rig.log))&&(caps?.estimated1RM??!m),volume=!force&&feature('volumeChart')&&(caps?.volume??weighted);
  const levels=uniq(sets.map(s=>s.w)).sort((a,b)=>b-a);
  const metrics={'Working sets':r=>r.sets.length,'Training frequency · trailing 7 days':r=>uniq(a.filter(x=>x.date<=r.date&&x.date>=shift(r.date,-6)).map(x=>x.date)).length};
  if(weighted&&feature('loads')){metrics['Maximum load']=r=>best(r.sets.map(s=>s.w));metrics['Mean load']=r=>mean(r.sets.map(s=>s.w))}
@@ -69,10 +70,10 @@ function trends(){
  const inside=x=>x.date>=range[0]&&x.date<=range[1],b=a.filter(inside),ss=b.flatMap(r=>r.sets);
  if(!ss.length){$('analysis').innerHTML=note('No working sets in this range.');return}
  const series=canMax?strengthSeries(a,name,u):[],points=chartChoice==='Estimated 1RM'?series.filter(inside):b.map(r=>({date:r.date,i:r.i,v:metrics[chartChoice](r)})).filter(p=>Number.isFinite(p.v)).reverse();
- const maxes=series.filter(inside),tr=feature('trend')&&trend(maxes,0,dayNumber(today())),peak=best(series.map(p=>p.v)),now=canMax?estimate(a.map(r=>({date:r.date,unit:u,exercises:[{name,sets:r.sets}]})),name,today(),u).max:null;
+ const maxes=series.filter(inside),tr=feature('trend')&&trend(maxes,0,dayNumber(today())),peak=best(series.map(p=>p.v)),now=canMax?estimate(a.map(r=>({date:r.date,unit:u,exercises:[{name,sets:r.sets}]})),name,today(),u,sets[0]?.rig?Resistance.station(sets[0].rig):'').max:null;
  const actual=best(ss.filter(s=>s.r===1&&s.tested).map(s=>s.w)),weights=ss.map(s=>s.w),eff=ss.map(rpe).filter(Number.isFinite),v=maxes.map(p=>p.v),diff=v.length>1?v.at(-1)-v[0]:null;
  const top=ss.slice().sort((a,b)=>(setMax(b)||b.w*b.r||b.r)-(setMax(a)||a.w*a.r||a.r))[0];
- $('analysis').innerHTML=cols(box(chartChoice,graph(points,chartChoice+(['Mean load','Maximum load','Estimated 1RM','Session volume','Least assistance'].includes(chartChoice)?' · '+u:''))+note('Select a point or date to open its workout.'))+box('Performance',stats({'Working sets':ss.length,'Training days':uniq(b.map(r=>r.date)).length,'Heaviest':weighted?fmt(best(weights))+' '+u:null,'Average load':weighted?fmt(mean(weights))+' '+u:null,'Working volume':volume?fmt(sum(ss.map(s=>s.w*s.r)))+' '+u:null,'Mean reps':hasReps(m)?fmt(mean(ss.map(s=>s.r))):null,['Best '+quantity({mode:m})]:best(ss.map(s=>s.r)),'Avg. RPE':Customize.config().effort!=='Off'&&eff.length?fmt(mean(eff)):null,'Tested max':actual?fmt(actual)+' '+u:null,'Current estimate':now?fmt(now)+' '+u:null,'All-time estimate':feature('historical')&&peak?fmt(peak)+' '+u:null,'Est. / bodyweight':feature('ratios')&&now&&state.profile?fmt(now*toLb(u)/state.profile.lb)+'×':null})+note('Best by '+(canMax?'set estimate':'recorded quantity')+' · '+showSet(top,u))+(now?ratingHtml(name,now,u):'')))+
+ $('analysis').innerHTML=cols(box(chartChoice,graph(points,chartChoice+(['Mean load','Maximum load','Estimated 1RM','Session volume','Least assistance'].includes(chartChoice)?' · '+label:''))+note('Select a point or date to open its workout.'))+box('Performance',stats({'Working sets':ss.length,'Training days':uniq(b.map(r=>r.date)).length,'Heaviest':weighted?fmt(best(weights))+' '+label:null,'Average load':weighted?fmt(mean(weights))+' '+label:null,'Working volume':volume?fmt(sum(ss.map(s=>s.w*s.r)))+' '+u:null,'Mean reps':hasReps(m)?fmt(mean(ss.map(s=>s.r))):null,['Best '+quantity({mode:m})]:best(ss.map(s=>s.r)),'Avg. RPE':Customize.config().effort!=='Off'&&eff.length?fmt(mean(eff)):null,'Tested max':actual?fmt(actual)+' '+u:null,'Current estimate':now?fmt(now)+' '+u:null,'All-time estimate':feature('historical')&&peak?fmt(peak)+' '+u:null,'Est. / bodyweight':feature('ratios')&&now&&state.profile?fmt(now*toLb(u)/state.profile.lb)+'×':null})+note('Best by '+(canMax?'set estimate':'recorded quantity')+' · '+showSet(top,u))+(now&&!sets[0]?.rig?ratingHtml(name,now,u):'')))+
  (feature('trend')&&diff!=null?box('Estimated strength trend',stats({'Change':fmt(diff)+' '+u,'Growth':fmt(100*diff/v[0])+'%','Per week':tr.slope!=null?fmt(tr.slope*7)+' '+u:null,'Monthly pace':tr.slope!=null?fmt(tr.slope*30.44)+' '+u:null,'Last 3 mean':fmt(mean(v.slice(-3))),'Std. deviation':fmt(sd(v))})+plateau(b)+note('Linear fit over selected dates. Monthly pace uses 30.44 days. The 90-day estimate also uses earlier qualifying sets.')):'')+
  box('Session history',b.map(r=>act('detail:'+r.i,pretty(r.date)+' · '+r.sets.map(s=>showSet(s,u)).join(' / '),'wide')).join(''))
  }
@@ -127,7 +128,7 @@ Object.assign(commands,{
 });
 function countBy(a){const m=new Map();for(const k of a)m.set(k,(m.get(k)||0)+1);return [...m].sort((a,b)=>b[1]-a[1])}
 function goalInfo(g,end=today()){
- const rows=sessions(g.name,g.device??null,state.history.filter(h=>h.date<=end),g.unit);
+ const rows=sessions(g.name,g.device??'',state.history.filter(h=>h.date<=end),g.unit);
  const series=g.type==='estimate'?strengthSeries(rows,g.name,g.unit):rows.map(r=>({date:r.date,v:best(r.sets.map(s=>g.type==='load'?s.w:s.r))})).reverse();
  const v=series.at(-1)?.v,trendData=feature('forecast')&&trend(series.slice(-24),g.target,dayNumber(end));
  const suffix=g.type==='estimate'||g.type==='load'?g.unit:g.type;
@@ -143,7 +144,7 @@ commands.goal=()=>{
  });
  function refresh(){const name=val('goalName'),e=lookup(name),c=e?.capabilities;
  const kinds=[...(feature('max')&&(!c||c.estimated1RM)?['estimate']:[]),...(!c||c.weightRecords?['load']:[]),timed(e?.measure)?'seconds':lengthMode(e?.measure)?'meters':'reps'];
- $('goalType').innerHTML=select('goalKind','Measure · loads in '+unit(),kinds)+select('goalDevice','Station',uniq([apparatus(e),...sessions(name).map(r=>r.ex.device||'')]).map(n=>[n,n||'Unspecified']))}
+ $('goalType').innerHTML=select('goalKind','Measure · loads in '+unit(),kinds)+select('goalDevice','Station',uniq([apparatus(e),...sessions(name).filter(r=>!r.sets[0].rig).map(r=>r.ex.device||'')]).map(n=>[n,n||'Unspecified']))}
  $('goalName').onchange=refresh;refresh()
 };
 commands.removeGoal=id=>{state.goals=state.goals.filter(x=>x.id!==id);commitView()};
@@ -153,7 +154,9 @@ screens.records=()=>{
  box('Personal bests','<div id="recordFilters">'+cols(select('recordMode','View',['All-time bests','Milestones','Baselines'])+field('recordMonth','Month','','month')+select('recordName','Exercise',['All',...uniq(events.map(x=>x.name))])+select('recordGroup','Group',[['','All groups'],...all(areas).map(g=>[g.id,g.name])]))+'</div><div id="trophies"></div>'));
  function draw(){const g=val('recordGroup'),v=val('recordMode');
  const filtered=(v==='All-time bests'?top:events.filter(x=>v==='Milestones'?x.old!=null:x.old==null)).filter(x=>visibleRecord(x)&&x.date.startsWith(val('recordMonth'))&&(val('recordName')==='All'||x.name===val('recordName'))&&(!g||lookup(x.name)?.primary.some(k=>mus[k].parent===g))).sort(first);
- $('trophies').innerHTML=filtered.map(x=>act('detail:'+x.i,[x.date,x.name,x.device,x.tag,x.label,fmt(x.v),x.old!=null?'from '+fmt(x.old):'Baseline'].filter(Boolean).join(' · '),'wide')).join('')||note('No records for these filters.')}
+ const cards=new Map();
+ for(const x of filtered){const name=[x.name,x.device].filter(Boolean).join(' · ');if(!cards.has(name))cards.set(name,[]);cards.get(name).push(x)}
+ $('trophies').innerHTML=Array.from(cards,([name,xs])=>'<details class="rigHistory"><summary>'+esc(name)+' · '+xs.length+'</summary>'+xs.map(x=>act('detail:'+x.i,[x.date,x.tag,x.label,fmt(x.v),x.old!=null?'from '+fmt(x.old):'Baseline'].filter(Boolean).join(' · '),'wide')).join('')+'</details>').join('')||note('No records for these filters.')}
  $('recordFilters').onchange=draw;draw()
 };
 screens.power=()=>{
@@ -167,3 +170,4 @@ screens.power=()=>{
  names.map((n,i)=>{const r=rate(n,lifts[i],p,u),target=r?.targets?.[r.rank];return box(n,stats({'Estimate':lifts[i]?fmt(lifts[i])+' '+u:null,'Tested':tested[i]?fmt(tested[i])+' '+u:null,'Contribution':total?fmt(100*lifts[i]/total)+'%':null,'To next tier':target?fmt(target-lifts[i])+' '+u:null,'Of next threshold':target?fmt(100*lifts[i]/target)+'%':null})+ratingHtml(n,lifts[i],u))}).join('')+
  (feature('totals')?box('Historical estimated totals',graph(series,'Rolling total · '+u)+note('Tiers use the original raw OpenPowerlifting competition cohorts. No cross-exercise conversion is used.')):''),act('profile','Profile'))
 };
+
