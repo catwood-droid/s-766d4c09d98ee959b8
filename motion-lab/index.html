@@ -20,43 +20,48 @@
 <main class="shell">
 <div id="update" hidden>Update ready. Save your work first. <button id="refresh">Reload</button></div>
 <section id="workspace">
-<div class="heading"><h1>Video analysis</h1><button id="tips" class="quiet"><i data-icon="camera"></i>Recording tips</button></div>
+<div class="heading"><h1>Bench press</h1><button id="tips" class="quiet"><i data-icon="camera"></i>Recording tips</button></div>
+<ol id="steps" aria-label="Analysis steps"><li aria-current="step"><span>1</span>Video</li><li><span>2</span>Mark bar</li><li><span>3</span>Review</li></ol>
 <div id="desk">
 <div class="panel" id="viewer">
 <div id="drop">
 <div id="hero"></div>
-<h2>Drop a lifting video here</h2>
-<p>MP4, MOV or WebM · Browser support varies</p>
+<h2>Choose your bench clip</h2>
+<p>Pick a video, then tap a plate to track the bar.</p>
 <button class="primary" id="choose"><i data-icon="upload"></i>Choose video</button>
 <input type="file" hidden id="file" accept="video/*,.mp4,.webm,.mov,.m4v">
 <small class="lock"><i data-icon="lock"></i>Your video stays on this device</small>
 </div>
 <div id="player" hidden>
 <div class="row pad"><b id="fileInfo"></b><button id="replace" class="text">Replace video</button></div>
-<div id="stage"><video id="movie" playsinline muted preload="auto"></video><canvas id="overlay" aria-label="Mark target on video"></canvas></div>
+<div class="markHelp" id="instruction" role="status"></div>
+<div id="stage"><video id="movie" playsinline muted preload="auto"></video><canvas id="overlay" aria-label="Mark target on video"></canvas><canvas id="lens" width="216" height="216" hidden aria-hidden="true"></canvas></div>
 <div class="pad" id="playerControls">
 <input type="range" id="seek" aria-label="Playhead" min="0" step=".001" value="0">
 <div class="row transport"><button id="back" title="Previous sample" aria-label="Previous sample"><i data-icon="back"></i></button><button id="play" aria-label="Play"><i data-icon="play"></i></button><button id="next" title="Next sample" aria-label="Next sample"><i data-icon="next"></i></button><output id="clock">0.000 s</output><select id="speed" aria-label="Playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+<div class="row controlTools"><button id="target"><i data-icon="focus"></i>Mark bar</button><button id="calibrate">Set scale</button><button id="undo" hidden>Undo</button></div>
+<div class="end"><button id="analyze" class="primary wide" disabled><i data-icon="wave"></i>Analyze video</button><div id="busy" hidden><progress id="progress" max="1" value="0"></progress><div class="row"><span id="message" role="status"></span><button id="cancel">Cancel</button></div></div><small id="hint">Choose a video to get started</small></div>
+<div class="row wrap extras"><button id="setupLink" class="text">Load & pose ↓</button><button id="returnReport" class="text" hidden>View report ↓</button><button id="fix" hidden>Correct joint</button></div>
+<details id="advanced"><summary>Trim, target size & overlays</summary><div class="stack">
 <div class="row"><label>Start · s<input id="from" type="number" min="0" step=".001" value="0" inputmode="decimal"></label><button id="in">Set in</button><label>End · s<input id="to" type="number" min="0" step=".001" inputmode="decimal"></label><button id="out">Set out</button></div>
-<div id="instruction" role="status"></div>
-<div class="row wrap"><button id="target"><i data-icon="focus"></i>Mark target</button><button id="calibrate">Set scale</button><button id="fix" hidden>Correct joint</button><button id="undo" hidden>Undo mark</button></div>
-<div class="row wrap"><label>Target radius<input id="radius" type="range" min="1.5" max="14" step=".5" value="5"></label><label class="tick"><input id="skeleton" type="checkbox" checked>Skeleton</label><label class="tick"><input id="trace" type="checkbox" checked>Path</label></div>
+<div class="row wrap"><label>Target size<input id="radius" type="range" min="1.5" max="14" step=".5" value="5"></label><label class="tick"><input id="skeleton" type="checkbox" checked>Skeleton</label><label class="tick"><input id="trace" type="checkbox" checked>Path</label></div>
+</div></details>
 </div></div>
 </div>
-<aside class="panel pad setup">
-<h2><i data-icon="sliders"></i>Analysis setup</h2>
+<aside class="panel pad setup" id="setup">
+<h2><i data-icon="sliders"></i>Set options</h2>
 <label>Exercise<select id="exercise"></select></label>
 <div><div class="row"><label for="weight">Total load</label><small>Optional</small></div><div class="row"><input type="number" min="0" step="any" inputmode="decimal" id="weight" placeholder="Bar + plates"><div class="switch" id="units"><button data-u="lb">lb</button><button data-u="kg">kg</button></div></div></div>
 <div><label for="quality">Processing quality</label><div class="switch" id="quality"><button data-q="Fast">Fast</button><button data-q="Balanced">Balanced</button><button data-q="Detail">Detail</button></div></div>
 <div class="row pose"><div><b>Pose tracking</b><small>Optional · downloads up to 19 MB from Google and jsDelivr. Video stays here.</small></div><label class="toggle"><input id="pose" type="checkbox" aria-label="Pose tracking"><span></span></label></div>
-<div id="scaleLine" hidden></div>
-<div class="end"><button id="analyze" class="primary wide" disabled><i data-icon="wave"></i>Analyze video</button><div id="busy" hidden><progress id="progress" max="1" value="0"></progress><div class="row"><span id="message" role="status"></span><button id="cancel">Cancel</button></div></div><small id="hint">Choose a video to get started</small></div>
+<div id="scaleLine" hidden></div><button id="backToVideo" hidden>Back to video ↑</button>
+<small class="about">Load and scale are optional. Use a known length to get speed in m/s. Choose Fast for a first pass.</small>
 </aside></div>
 <div id="report" hidden></div>
 <div id="recent"></div>
 </section>
 <section id="history" hidden></section><section id="settings" hidden></section>
-<footer><span>Setbook Motion Lab · Experimental</span><span>Side-view bench press · v0.1</span></footer>
+<footer><span>Setbook Motion Lab · Experimental</span><span>Bench press · v0.2</span></footer>
 </main>
 <dialog id="dialog"><div class="row"><h2 id="dialogTitle"></h2><button id="close" aria-label="Close">✕</button></div><div id="dialogContent"></div></dialog>
 <div id="toast" role="status" hidden></div>

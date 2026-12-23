@@ -12,6 +12,7 @@ export function chart(data,r,go){
  <canvas id="graph" role="img" aria-label="Interactive trajectory"></canvas><output id="detail"></output>
  <div class="row wrap"><button id="left" aria-label="Pan left">←</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="right" aria-label="Pan right">→</button><button id="png">Save PNG</button></div>
  <small>Tap a point to inspect. Orange circles mark possible sticking regions on filtered vertical velocity. Rep overlays use elapsed seconds. Path uses equal axis scales.</small>`
+ if(!r.tracking.complete||!r.summaries.count)$('metric').value='q'
  const raw=differentiate(data.frames.map(f=>f.bar?{...f.bar,...project(f.bar,r.calibration),t:f.t}:null)),angles=data.frames.map(f=>joints(f.pose,data.settings.side))
  const canvas=$('graph'),ctx=canvas.getContext('2d'),colors=['#bdf950','#71d6ff','#db9aff','#ffbf70','#ff8fbb']
  let zoom=1,center=.5,points=[],cursor=0

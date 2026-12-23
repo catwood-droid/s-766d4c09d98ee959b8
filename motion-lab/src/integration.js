@@ -7,7 +7,7 @@ export function setSummary(record,{exerciseId,setId}){
  const r=analyze(validate(record)),metric=!!r.calibration
  return {schema:'motion-set/1',exerciseId,setId,exercise:record.settings.exercise,
   analysisId:record.id,created:record.date,massKg:record.settings.mass,experimental:true,
-  score:r.q,missingFraction:r.missing,scaleConfirmed:metric,
+  complete:r.tracking.complete,score:r.q,missingFraction:r.missing,scaleConfirmed:metric,
   reps:r.reps.filter(p=>p.usable).map(p=>({index:p.number,startSeconds:p.t,
    pressSeconds:p.concentric,durationSeconds:p.duration,meanMps:metric?p.mean:null,
    peakMps:metric?p.peak:null,rangeMeters:metric?p.rom:null,score:p.q})),

@@ -42,9 +42,9 @@ function units(u){
 }
 for(const b of all('[data-u]'))b.onclick=()=>units(b.dataset.u)
 for(const b of all('[data-q]'))b.onclick=()=>{prefs.preset=b.dataset.q;persist();options();if(data)say('Run analysis again to change the sampling rate.')}
-$('pose').onchange=()=>{prefs.pose=$('pose').checked;persist()}
+$('pose').onchange=()=>{prefs.pose=$('pose').checked;persist();if(file)guide()}
 options()
-on('tips',()=>modal('Record a side view',`<p>Keep the camera steady, level and perpendicular to the bar’s motion. Place it far enough away to see the whole lift. Keep the near sleeve, shoulder, elbow, wrist and hip visible.</p><p>Use bright light, normal playback speed and a contrasting sleeve or hub. Include a known length in the target plane. Avoid zoom, moving cameras and cuts.</p><p>Trim from the first stable lockout through the last press. Exclude unracking and reracking. Use only clips you have permission to analyze.</p>`))
+on('tips',()=>modal('Film your bench press',`<p>Keep the camera steady, level and perpendicular to the bar’s motion. Place it far enough away to see the whole lift. Keep the near sleeve, shoulder, elbow, wrist and hip visible.</p><p>If filming from the foot of the bench, tap the middle of the moving plates on one side. Avoid the bare bar between your hands and any fixed rack hardware. Use this angle mainly to count and time reps. For side-view joint angles and calibrated bar paths, record from the side.</p><p>Use bright light, normal playback speed and a contrasting sleeve or hub. Include a known length in the target plane. Avoid zoom, moving cameras and cuts.</p><p>Trim from the first stable lockout through the last press. Exclude unracking and reracking. Use only clips you have permission to analyze.</p>`))
 function page(name){
  if(abort)return
  v.pause()
@@ -56,7 +56,18 @@ function page(name){
  window.scrollTo(0,0)
 }
 all('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page))
+function stepLabel(n){
+ all('#steps li').forEach((el,i)=>{
+  el.setAttribute('aria-current',i===n?'step':'false')
+  el.classList.toggle('done',i<n)
+ })
+}
+function focusVideo(){$('player').scrollIntoView({block:'start'})}
+on('setupLink',()=>$('setup').scrollIntoView({block:'start'}))
+on('backToVideo',focusVideo)
+on('returnReport',()=>$('report').scrollIntoView())
 function clear(){
+ stepLabel(0);show('backToVideo',false);$('advanced').open=false
  v.pause()
  if(v.src.startsWith('blob:'))URL.revokeObjectURL(v.src)
  v.onerror=v.onloadedmetadata=v.ondurationchange=null;v.removeAttribute('src');v.load()
@@ -84,11 +95,12 @@ function load(fileInput,restoring=false){
    $('from').value=data?.meta.from??0;$('to').value=data?.meta.to??Math.min(v.duration,90)
    $('seek').max=v.duration;v.playbackRate=+$('speed').value
    mode=restoring?'':'target';go(val('from'));guide()
+   if(!restoring){if(v.duration>90)$('advanced').open=true;focusVideo()}
   }
   function failure(){
    v.ondurationchange=null;v.onerror=null
    if(v.src.startsWith('blob:'))URL.revokeObjectURL(v.src)
-   v.removeAttribute('src');file=null;show('player',false);show('drop',!data);show('desk',!data);render()
+   v.removeAttribute('src');file=null;stepLabel(data?2:0);show('backToVideo',false);show('player',false);show('drop',!data);show('desk',!data);render()
    say('Cannot decode or match this clip. Try a short H.264 MP4 in a current browser.')
   }
   v.onerror=failure
@@ -100,9 +112,17 @@ $('drop').ondragover=e=>e.preventDefault()
 $('drop').ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
 function guide(){
  const valid=anchors.length&&Math.abs(anchors[0].t-val('from'))<.01
- $('analyze').disabled=!file||!valid||!!abort
- $('hint').textContent=!valid?'Mark the plate or sleeve at the start':data?'Rerun to apply new target marks. A rerun resets manual edits.':'Ready · '+anchors.length+' target mark(s)'
- $('instruction').textContent=mode==='scale'?ref.length?'Tap the second end of your reference.':'Tap the first end of a known length in the plane of the target.':mode==='joint'?'Tap the corrected joint position.':mode==='target'?'Tap the center of the near sleeve or plate. Include a distinctive edge within the radius.':valid?'Check the ring. To correct drift, pause, mark the target again and rerun.':'Choose Mark target to start.'
+ const pending=data&&JSON.stringify(anchors)!==JSON.stringify(data.anchors)
+ const marking=mode==='scale'||mode==='joint'
+ stepLabel(data&&!pending&&!marking&&mode!=='target'&&!abort?2:1)
+ show('backToVideo',!!file);show('returnReport',!!data)
+ $('analyze').disabled=!file||!valid||!!abort||marking
+ $('analyze').textContent=data?'Analyze again':'Analyze video'
+ $('hint').textContent=!valid?'Tap the bar on the video to begin.':pending?'New mark ready. Analyze again to update your report.':data?'Running again creates a fresh report.':v.duration>90?'First 90 seconds selected. Use Trim to change this.':'Scale is optional. You can add it after analysis.'
+ canvas.classList.toggle('aiming',!!mode||!data)
+ $('instruction').textContent=abort?'Following the bar… Keep this screen open.':mode==='scale'?ref.length?'Now tap the opposite edge of the same object.':'Tap one edge of a plate or another known length at bar depth.':mode==='joint'?'Tap the correct joint position.':mode==='target'?anchors.length?'Find the bar again. Tap the same center when it’s visible.':'Tap one plate center. Hold and drag for a closer look.':valid?pending?'New mark ready for the next run.':data?'Play to check the path. Pause and tap Mark bar to correct it.':'Check the green ring. Tap again to adjust or analyze now.':'Tap Mark bar to start.'
+ $('setupLink').textContent='Load & pose · '+(prefs.pose?'On':'Off')+' ↓'
+ $('calibrate').textContent=mode==='scale'?'Cancel scale':scale?'Edit scale':'Set scale'
  show('undo',anchors.length>0);show('fix',!!data);show('scaleLine',!!scale)
  if(scale){html('scaleLine',fmt(scale.meters*1000,1)+' mm reference · <button id="unscale" class="text">Remove</button>');on('unscale',()=>{scale=null;changed();guide()})}
  for(const [id,m] of [['target','target'],['calibrate','scale'],['fix','joint']])$(id).setAttribute('aria-pressed',mode===m)
@@ -139,33 +159,74 @@ function trim(){
 on('in',()=>{$('from').value=v.currentTime;trim()})
 on('out',()=>{$('to').value=v.currentTime;guide()})
 $('from').onchange=trim
-on('target',()=>{v.pause();if(!anchors.length)go(val('from'));mode='target';guide()})
-on('calibrate',()=>{v.pause();ref=[];mode=mode==='scale'?'':'scale';guide()})
-on('undo',()=>{anchors.pop();if(!anchors.length)go(val('from'));guide()})
+on('target',()=>{v.pause();if(!anchors.length)go(val('from'));mode='target';guide();focusVideo()})
+on('calibrate',()=>{v.pause();ref=[];mode=mode==='scale'?'':'scale';guide();focusVideo()})
+on('undo',()=>{
+ const i=anchors.findIndex(a=>Math.abs(a.t-v.currentTime)<.025)
+ anchors.splice(i>0?i:anchors.length-1,1)
+ if(!anchors.length){go(val('from'));mode='target'}
+ guide()
+})
 on('fix',()=>modal('Correct a landmark','<label>Visible joint<select id="joint">'+['Shoulder','Elbow','Wrist','Hip','Knee','Ankle','Toe'].map((x,i)=>`<option value="${[11,13,15,23,25,27,31][i]+data.settings.side}">${data.settings.side?'Right':'Left'} ${x}</option>`).join('')+'</select></label><p>Changes only the nearest analyzed sample. Original landmarks are retained in the export.</p>',()=>{v.pause();joint=+$('joint').value;mode='joint';go(data.frames[nearest(v.currentTime)].t);guide()},'Pick on video'))
 function calibration(a,b){
- const inch=prefs.length==='in'
+ const inch=prefs.length==='in',returnToReport=!!data
  modal('Confirm scale',`<label>Known length (${inch?'inches':'meters'})<input type="number" id="length" min="0" step="any" inputmode="decimal"></label>
- <label class="tick"><input type="checkbox" id="vertical">Vertical reference, bottom to top</label>
+ <button id="plateSize">Use 45 cm plate diameter</button><label class="tick"><input type="checkbox" id="vertical">Vertical reference, bottom to top</label>
  <label class="tick"><input type="checkbox" id="confirm">I know this length and it lies in the target plane.</label><small>For a verified 450 mm plate, enter 0.45 m or 17.717 inches. Never assume a plate diameter. Camera movement, perspective or a tilted view can invalidate physical estimates.</small>`,()=>{
   const c={a,b,meters:val('length')*(inch?.0254:1),vertical:$('vertical').checked,confirmed:$('confirm').checked}
   calibrateVideo(c);scale=c;changed();guide()
+  if(returnToReport)$('report').scrollIntoView()
  },'Set scale')
+ on('plateSize',()=>{$('length').value=inch?0.45/.0254:.45;$('confirm').checked=false})
 }
 const radius=()=>val('radius')*.01*Math.min(canvas.width,canvas.height)
-canvas.onclick=e=>{
- if(abort||!file)return
- v.pause()
+function videoPoint(e){
  const w=canvas.width,h=canvas.height,b=canvas.getBoundingClientRect(),s=Math.min(b.width/w,b.height/h)
  const p={x:(e.clientX-b.left-b.width/2)/s+w/2,y:(e.clientY-b.top-b.height/2)/s+h/2}
- if(p.x<0||p.y<0||p.x>w||p.y>h)return
+ return p.x<0||p.y<0||p.x>w||p.y>h?null:p
+}
+const lens=$('lens'),zoom=lens.getContext('2d')
+let activePointer=null
+function magnify(e){
+ const p=videoPoint(e)
+ if(!p||v.readyState<2){show('lens',false);return}
+ const box=canvas.getBoundingClientRect(),w=canvas.width,h=canvas.height
+ const factor=Math.min(box.width/w,box.height/h)*5
+ lens.style.left=e.clientX-box.left<box.width/2?'auto':'10px'
+ lens.style.right=e.clientX-box.left<box.width/2?'10px':'auto'
+ zoom.fillStyle='#111';zoom.fillRect(0,0,216,216)
+ zoom.drawImage(v,108-p.x*factor,108-p.y*factor,w*factor,h*factor)
+ zoom.strokeStyle='#bcf561';zoom.lineWidth=3
+ zoom.beginPath();zoom.arc(108,108,13,0,7);zoom.stroke()
+ zoom.beginPath();zoom.moveTo(78,108);zoom.lineTo(138,108)
+ zoom.moveTo(108,78);zoom.lineTo(108,138);zoom.stroke()
+ show('lens')
+}
+canvas.onpointerdown=e=>{
+ if(abort||!file||!e.isPrimary||e.button!==0)return
+ v.pause();activePointer=e.pointerId
+ canvas.setPointerCapture(activePointer)
+ if(mode||!data)magnify(e)
+}
+canvas.onpointermove=e=>{if(activePointer===e.pointerId&&(mode||!data))magnify(e)}
+canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+ if(e.pointerId===activePointer){activePointer=null;show('lens',false)}
+}
+canvas.onpointerup=e=>{
+ if(activePointer!==e.pointerId)return
+ activePointer=null;show('lens',false)
+ const p=videoPoint(e)
+ if(!p||!file||abort)return
  if(mode==='scale'){
   ref.push(p);if(ref.length===2){mode='';calibration(...ref);ref=[]}
  }else if(mode==='joint'){
   const f=data.frames[nearest(v.currentTime)]
   if(!('originalPose' in f))f.originalPose=structuredClone(f.pose)
   f.pose??=Array(33).fill(null);f.pose[joint]={...p,manual:true,q:1};mode='';changed()
- }else if(mode==='target'){
+ }else if(mode==='target'||!data){
+  if(!anchors.length&&v.currentTime>val('from')+.01&&v.currentTime<=val('to')-.4){
+   $('from').value=v.currentTime;say('Starting at '+fmt(v.currentTime,2)+' s')
+  }
   const t=anchors.length?v.currentTime:val('from')
   if(Math.abs(v.currentTime-t)>.01){go(t);return say('Returned to trim start. Mark here first.')}
   if(t<val('from')||t>=val('to'))return say('Choose a frame inside the trim.')
@@ -196,7 +257,7 @@ function paint(){
     a.forEach((p,j)=>{if(j>=11&&p)mark(p,p.manual?amber:blue)})
     if(finite(result.angles[i].elbow))text(a[13+s],fmt(result.angles[i].elbow,0,'°'))
    }
-   mark(f.bar,result.rows[i]?lime:amber,6*k);text(f.bar,fmt(f.bar?.q))
+   mark(f.bar,result.rows[i]&&!result.rows[i].interpolated?lime:amber,6*k)
   }
  }
  if(scale){line(scale.a,scale.b,amber);mark(scale.a,amber);mark(scale.b,amber)}
@@ -229,7 +290,7 @@ on('analyze',async()=>{
  if(!file||abort)return
  if($('weight').value&&!mass())return say('Enter a positive load up to 2000 kg or leave blank.')
  if(data&&dirty&&!confirm('Rerun and replace this unsaved report and its manual edits?'))return
- v.pause();mode='';abort=new AbortController();busy(true)
+ v.pause();mode='';abort=new AbortController();busy(true);$('progress').value=0;$('message').textContent='Starting…';$('busy').scrollIntoView({block:'nearest'})
  const {preset,pose,threshold,smoothing,minRange}=prefs
  const settings={exercise:$('exercise').value,mass:mass(),calibration:scale,threshold,smoothing,minRange,side:data?.settings.side??0}
  let success=false
@@ -277,13 +338,23 @@ function edit(i){
 function render(){
  if(!data)return
  result=analyze(data)
- show('report');html('report',report(data,result,prefs.unit))
+ stepLabel(2);show('report');html('report',report(data,result,prefs.unit,!!file))
  if(!file){
   $('report').insertAdjacentHTML('afterbegin','<div class="row wrap item">Report only · Attach the original clip to check overlays.<button id="attach">Attach video</button><input hidden type="file" id="original" accept="video/*"><button id="new">New analysis</button></div>')
   on('attach',()=>$('original').click());$('original').onchange=e=>{if(e.target.files[0]){load(e.target.files[0],true);render()}}
   on('new',()=>{if(discard())clear()})
  }
  redraw=chart(data,result,go)
+ if($('fixGap'))on('fixGap',()=>{
+  const gap=result.tracking.gaps.find(g=>!result.rows[g.start])||result.tracking.gaps[0]
+  go(data.frames[gap.start].t);mode='target';guide();focusVideo()
+ })
+ if($('addScale'))on('addScale',()=>{mode='';$('calibrate').click()})
+ if($('restartMark'))on('restartMark',()=>{
+  go(data.meta.from);mode='target';guide();focusVideo()
+  $('instruction').textContent='Tap a clear plate center to replace the first mark, then analyze again.'
+ })
+ if($('replay'))on('replay',()=>{go(data.meta.from);focusVideo();$('play').click()})
  $('side').selectedIndex=data.settings.side
  $('side').onchange=()=>{data.settings.side=$('side').selectedIndex;dirty=true;render()}
  all('[data-jump]').forEach(b=>b.onclick=()=>{go(+b.dataset.jump);$(file?'player':'charts').scrollIntoView()})
@@ -317,7 +388,7 @@ async function history(){
  on('viewAll',()=>page('history'))
  html('history',`<div class="heading"><h1>History</h1><button id="import">Import JSON</button><input id="backup" type="file" hidden accept=".json,application/json"></div>
  ${list.length?`<div class="panel pad stack"><h2>Compare saved sets</h2><small>Newest first. Compare the same variation and similar views. Only scaled sets show physical speed and range. Strength estimates assume near-maximal effort.</small>
- <div class="scroll"><table><thead><tr><th>Analysis</th><th>Load</th><th>Reps</th><th>Mean m/s</th><th>ROM m</th><th>Loss</th><th>Estimated max</th><th></th></tr></thead><tbody>${list.map(s=>`<tr><td>${open(s)}</td><td>${loadText(s)}</td><td>${s.count}</td><td>${s.calibrated?fmt(s.speed):'—'}</td><td>${s.calibrated?fmt(s.rom):'—'}</td><td>${s.count>1?fmt(s.loss,1,'%'):'—'}</td><td>${estimates(s.mass,s.count,prefs.unit)}</td><td><button class="danger" data-delete="${s.id}">Delete</button></td></tr>`).join('')}</tbody></table></div></div>`:empty}`)
+ <div class="scroll"><table><thead><tr><th>Analysis</th><th>Load</th><th>Reps</th><th>Mean m/s</th><th>ROM m</th><th>Loss</th><th>Estimated max</th><th></th></tr></thead><tbody>${list.map(s=>`<tr><td>${open(s)}</td><td>${loadText(s)}</td><td>${s.count}</td><td>${s.calibrated?fmt(s.speed):'—'}</td><td>${s.calibrated?fmt(s.rom):'—'}</td><td>${s.count>1?fmt(s.loss,1,'%'):'—'}</td><td>${s.complete===false?'Partial set':estimates(s.mass,s.count,prefs.unit)}</td><td><button class="danger" data-delete="${s.id}">Delete</button></td></tr>`).join('')}</tbody></table></div></div>`:empty}`)
  on('import',()=>$('backup').click())
  $('backup').onchange=async e=>{
   try{

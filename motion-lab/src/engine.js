@@ -135,6 +135,7 @@ export function measure(rows,rep,mass,calibrated){
  if(![s,l,e].every(Number.isInteger)||!(s>=0&&s<l&&l<e&&e<rows.length))throw Error('Use three ordered sample times within the clip.')
  const segment=rows.slice(s,e+1)
  if(segment.some((p,i)=>!p||i&&p.t-segment[i-1].t>.2))return {...rep,usable:false,reason:'Tracking gap'}
+ if(segment.filter(p=>p.interpolated).length>segment.length*.2)return {...rep,usable:false,reason:'Too many estimated points'}
  const first=rows[s],bottom=rows[l],last=rows[e],rom=last.y-bottom.y
  if(rom<=0||first.y<=bottom.y)return {...rep,usable:false,reason:'Check bottom position'}
  let a=l,b=l
@@ -155,6 +156,30 @@ export function measure(rows,rep,mass,calibrated){
  mean:rom/concentric,down:(first.y-bottom.y)/eccentric,peak:Math.max(...up.map(p=>p.vy)),downPeak:Math.max(...down.map(p=>-p.vy)),
  work:lift?.work??null,power:lift?.power??null,stick:usable?sticking(up):null}
 }
+// Make sustained gaps visible and actionable without filling real occlusions.
+export function trackingReview(rows,frames){
+ const gaps=[]
+ let direct=0,bridged=0,recovered=0
+ for(let i=0;i<rows.length;i++){
+  const p=rows[i]
+  if(p&&!p.interpolated){
+   direct++
+   if(p.recoveredAfter>0)recovered++
+  }else{
+   if(p?.interpolated)bridged++
+   const prev=gaps.at(-1)
+   if(prev?.end===i-1)prev.end=i
+   else gaps.push({start:i,end:i})
+  }
+ }
+ for(const g of gaps){
+  g.time=frames[g.start].t
+  g.duration=frames[g.end].t-g.time
+  g.count=g.end-g.start+1
+ }
+ const complete=direct>=.75*rows.length&&!gaps.some(g=>g.duration>=.4)
+ return {direct,bridged,missing:rows.length-direct-bridged,recovered,gaps,complete}
+}
 export function analyze(data){
  const {frames,meta,settings}=data
  if(frames.length<3||frames.some((p,i)=>!finite(p.t)||p.t<0||i&&p.t<=frames[i-1].t))throw Error('Need three or more distinct ordered timestamps.')
@@ -169,11 +194,12 @@ export function analyze(data){
  const definitions=data.edits??automatic
  const reps=definitions.map((r,i)=>({...measure(rows,r,settings.mass,!!c),number:i+1}))
  for(const r of reps)if(finite(r.rom))r.relativeRange=r.rom/(h*(c?.scale||1))
+ const tracking=trackingReview(rows,frames)
  const usable=reps.filter(r=>r.usable),best=Math.max(0,...usable.map(x=>x.mean))
- for(const r of usable)r.loss=loss(r.mean,best)
+ if(tracking.complete&&usable.length>1)for(const r of usable)r.loss=loss(r.mean,best)
  const q=avg(series.map(p=>p?.q||0)),missing=series.filter(p=>!p||p.interpolated).length/frames.length
- const summaries={count:usable.length,loss:usable.at(-1)?.loss??null,rom:avg(usable.map(r=>r.rom)),speed:avg(usable.map(r=>r.mean)),duration:usable.reduce((a,r)=>a+r.duration,0),spread:spread(usable.map(r=>r.dx)),lockout:spread(usable.map(r=>r.lockout)),work:usable.length&&usable.every(r=>finite(r.work))?usable.reduce((a,r)=>a+r.work,0):null}
- const result={rows,poses,angles,automatic,reps,summaries,q,missing,calibration:c}
+ const summaries={complete:tracking.complete,count:usable.length,loss:usable.at(-1)?.loss??null,rom:avg(usable.map(r=>r.rom)),speed:avg(usable.map(r=>r.mean)),duration:usable.reduce((a,r)=>a+r.duration,0),spread:spread(usable.map(r=>r.dx)),lockout:spread(usable.map(r=>r.lockout)),work:usable.length&&usable.every(r=>finite(r.work))?usable.reduce((a,r)=>a+r.work,0):null}
+ const result={tracking,rows,poses,angles,automatic,reps,summaries,q,missing,calibration:c}
  result.observations=feedback(result)
  return result
 }
@@ -183,9 +209,9 @@ export function feedback(result){
  if(missing>.08||!last)add(null,'Review the track',Math.round(missing*100)+'% of target samples missing or bridged. '+valid.length+' usable cycles.','Mark the plate center again near a gap. A spotter or unracking can change the count.','tracking')
  if(!last)return obs
  if(!calibration)add(last,'Pixel measurements only','No confirmed length in the movement plane.','Use a known reference for physical speed and external work.','scale')
- if(valid.length>=2){
+ if(valid.length>=2&&result.tracking.complete){
   const first=valid[0],change=100*(last.rom/first.rom-1)
-  add(last,'Press speed',last.loss.toFixed(1)+'% slower than the fastest included rep.','Effort, pauses and tracking affect speed. Compare equivalent loads before drawing conclusions.','velocity')
+  add(last,'Press speed',last.loss<.05?'The final rep matched the fastest included rep.':last.loss.toFixed(1)+'% slower than the fastest included rep.','Effort, pauses and tracking affect speed. Compare equivalent loads before drawing conclusions.','velocity')
   if(Math.abs(change)>8)add(last,'Range changed',Math.abs(change).toFixed(1)+'% '+(change<0?'less':'more')+' vertical travel than rep '+first.number+'.','Check the bottom and lockout marks, camera motion and assistance.','range')
   if(spread(valid.map(r=>r.pause))>.25)add(last,'Pause timing varied','Bottom dwell varied by '+spread(valid.map(r=>r.pause)).toFixed(2)+' s.','Review bottom frames. A planned pause can explain this.','range')
  }
